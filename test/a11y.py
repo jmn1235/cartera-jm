@@ -6,7 +6,7 @@ URL = (R / "dist" / "test.html").as_uri()
 AXE = (R / "vendor" / "axe.min.js").read_text()
 SEED = json.load(open(R / "test" / "fixtures" / "seed_etapa3.json"))
 SEED["config/worker"]["schedTriggerId"] = "trig_sched_test"; SEED["config/worker"]["analystTriggerId"] = "trig_a"
-VIEWS = ["inicio", "cartera", "variaciones", "evolucion", "rentafija", "asistente", "operaciones", "importar", "activos", "precios", "ajustes", "activo-NVDA", "informes", "diario", "ips", "impuestos", "guia"]
+VIEWS = ["inicio", "resumen", "cartera", "variaciones", "evolucion", "rentafija", "asistente", "operaciones", "importar", "activos", "precios", "ajustes", "activo-NVDA", "informes", "diario", "ips", "impuestos", "guia"]
 only = sys.argv[1:] or None
 found = {}
 with sync_playwright() as p:

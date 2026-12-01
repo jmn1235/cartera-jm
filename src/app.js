@@ -5,7 +5,7 @@
   /* ================= utilidades ================= */
   var E = window.Engine;
   var store = new window.Store();
-  var VIEWS = ["inicio", "cartera", "variaciones", "evolucion", "rentafija", "asistente", "operaciones", "importar", "conciliar", "activos", "precios", "ajustes", "activo", "informes", "diario", "ips", "impuestos", "guia"];
+  var VIEWS = ["inicio", "resumen", "cartera", "variaciones", "evolucion", "rentafija", "asistente", "operaciones", "importar", "conciliar", "activos", "precios", "ajustes", "activo", "informes", "diario", "ips", "impuestos", "guia"];
   var SERVER = "Claude Code Remote";
   var LS_KEY = "cartera-jm-ui";
   function lsGet() { try { return JSON.parse(localStorage.getItem(LS_KEY) || "{}"); } catch (e) { return {}; } }
@@ -19,7 +19,7 @@
       ops: { q: "", type: "", broker: "", asset: "", tab: "ops" }, confirmDel: null,
       assetsQ: "", showAllPrices: false, priceDate: today(), priceDrafts: {}, fxDraft: { date: today(), mep: "", ccl: "" },
       v: Object.assign({ range: "w1", mode: "all", n: "5", dir: "both", thr: "5", broker: "", type: "", lynch: "", sortKey: "w1", sortDir: 1, open: {} }, SAVED.v || {}),
-      evo: Object.assign({ range: "all" }, SAVED.evo || {})
+      evo: Object.assign({ range: "all" }, SAVED.evo || {}), tmRange: SAVED.tmRange || "m1"
     },
     form: null, busy: false
   };
@@ -78,7 +78,7 @@
   var CCY_SHORT = { ARS: "ARS", USD_MEP: "USD", USD_CABLE: "USD C" };
   var TYPE_LABEL = { cedear: "CEDEAR", cedear_etf: "CEDEAR ETF", accion_ar: "Acción AR", accion_usa: "Acción EE.UU.", bono: "Bono", on: "ON", letra: "Letra", fci: "FCI", otro: "Otro" };
   var LYNCH = ["Bajo crecimiento", "Estables", "Alto crecimiento", "Cíclicas", "Recuperables", "Activo oculto"];
-  var BLOQUES = ["Acciones-Desarrolladas", "Acciones-EM-Argentina", "Bonos", "Cash", "Oro / activos reales"];
+  var BLOQUES = ["Acciones-Desarrolladas", "Acciones-EM", "Bonos", "Cash", "Oro / activos reales"];
   var OPT = {
     buy: { label: "Compra", tag: "t-buy" }, sell: { label: "Venta", tag: "t-sell" }, opening: { label: "Saldo inicial", tag: "t-open" },
     dividend: { label: "Dividendo", tag: "t-inc" }, coupon: { label: "Renta / cupón", tag: "t-inc" }, amortization: { label: "Amortización", tag: "t-inc" },
@@ -118,7 +118,7 @@
   var MORE = [["operaciones", "Operaciones"], ["rentafija", "Renta fija"], ["diario", "Diario"], ["ips", "IPS y simulador"], ["asistente", "Asistente"], ["impuestos", "Impuestos"], ["guia", "Guía de uso"], ["ajustes", "Ajustes y respaldo"]];
   // Pantallas agrupadas: una entrada del menú con subpestañas
   var GROUPS = {
-    cartera: [["cartera", "Posiciones"], ["variaciones", "Variaciones de precio"], ["activos", "Activos"], ["precios", "Precios y dólar"]],
+    cartera: [["resumen", "Resumen"], ["cartera", "Posiciones"], ["variaciones", "Variaciones de precio"], ["activos", "Activos"], ["precios", "Precios y dólar"]],
     operaciones: [["operaciones", "Libro"], ["importar", "Importar extracto"], ["conciliar", "Conciliar con el broker"]]
   };
   function groupOf(v) { for (var g in GROUPS) if (GROUPS[g].some(function (x) { return x[0] === v; })) return g; return null; }
@@ -216,7 +216,7 @@
       main.innerHTML = '<div class="alert err"><div><b>No se pudieron leer los datos</b><p>' + esc(errMsg(store.error)) + ". Recargá la página.</p></div></div>";
       return;
     }
-    var fn = { inicio: vInicio, cartera: vCartera, variaciones: vVariaciones, evolucion: vEvolucion, rentafija: vRentaFija, asistente: vAsistente, operaciones: vOps, importar: vImportar, conciliar: vConciliar, activos: vActivos, precios: vPrecios, ajustes: vAjustes, activo: vActivo, informes: vInformes, diario: vDiario, ips: vIps, impuestos: vImpuestos, guia: vGuia }[S.view];
+    var fn = { inicio: vInicio, resumen: vResumen, cartera: vCartera, variaciones: vVariaciones, evolucion: vEvolucion, rentafija: vRentaFija, asistente: vAsistente, operaciones: vOps, importar: vImportar, conciliar: vConciliar, activos: vActivos, precios: vPrecios, ajustes: vAjustes, activo: vActivo, informes: vInformes, diario: vDiario, ips: vIps, impuestos: vImpuestos, guia: vGuia }[S.view];
     var html = fn(), stb = subtabs();
     if (stb) { var k = html.indexOf("</header>"); html = k >= 0 ? html.slice(0, k + 9) + stb + html.slice(k + 9) : stb + html; }
     main.innerHTML = html;
@@ -253,7 +253,8 @@
     var h = ph("Inicio", c.fx ? "Valores en dólar MEP · MEP " + fNum(mep, 2) + " del " + fDate(c.fx.date) : "Cargá el dólar MEP para ver los valores en dólares.");
     h += '<section class="hero"><div><div class="l">Total cartera</div><div class="v">' + fUSD(t.totalUSD, { dec: 0 }) + "</div>" +
       '<div class="s">Invertido ' + fUSD(t.valueUSD, { dec: 0 }) + (trackCash() ? " · Efectivo " + fUSD(t.cashUSD, { dec: 0 }) : "") + (mep ? ' · <span class="dim">≈ ' + fARS(t.totalUSD * mep, { dec: 0 }) + "</span>" : "") + "</div></div></section>";
-    h += '<div class="ribbon">' +
+    h += homeBlock();
+    h += '<div class="ribbon" style="margin-top:18px">' +
       kpi("Resultado no realizado", fUSD(t.unrealizedUSD, { sign: true }), cls(t.unrealizedUSD), fPct(t.unrealizedPct) + " sobre el costo de lo que tenés", "teal") +
       kpi("Resultado realizado", fUSD(t.realizedUSD, { sign: true }), cls(t.realizedUSD), "Ventas y amortizaciones, neto de comisiones", "violet") +
       kpi("Dividendos y rentas", fUSD(t.incomeUSD), "", "Cobrados, netos de retenciones", "amber") +
@@ -261,7 +262,6 @@
       "</div>";
     h += schedMissedAlert();
     h += alertsHtml();
-    h += weekBlock();
     h += summaryCard();
     var top = c.positions.filter(function (p) { return isNum(p.valueUSD); }).sort(function (a, b) { return b.valueUSD - a.valueUSD; }).slice(0, 6);
     var withPct = c.positions.filter(function (p) { return isNum(p.unrealizedUSD) && p.costUSD > 0; }).map(function (p) { return { p: p, r: p.unrealizedUSD / p.costUSD }; }).sort(function (a, b) { return b.r - a.r; });
@@ -650,14 +650,16 @@
     var list = Object.keys(st.assets).sort().map(function (k) { return st.assets[k]; }).filter(function (a) { return !q || (a.id + " " + (a.name || "") + " " + (a.sector || "")).toLowerCase().indexOf(q) >= 0; });
     var h = ph("Activos", "El catálogo de lo que tenés o tuviste: tipo, moneda en que cotiza, ratio y clasificación para el IPS.", '<button type="button" class="btn" data-act="new-asset">' + ICON.plus.replace("<svg", '<svg width="16" height="16" style="stroke:currentColor;fill:none;stroke-width:2.2"') + "Activo</button>");
     if (!Object.keys(st.assets).length) return h + '<div class="empty"><h2>El catálogo está vacío</h2><p>Los activos se crean solos cuando cargás una operación con un ticker nuevo. También podés crearlos acá.</p><div><button type="button" class="btn" data-act="new-asset">Crear activo</button></div></div>';
-    var missing = list.filter(function (a) { return !a.lynch || !a.block; }).length;
+    var heldIds = {}; S.calc.positions.forEach(function (p) { heldIds[p.assetId] = 1; });
+    var missing = list.filter(function (a) { var b = E.ipsBlockOf(a); return heldIds[a.id] && !a.mergeInto && (!b || (/^Acciones-/.test(b) && !a.lynch)); }).length;
     h += mergePanel(counts);
-    h += '<div class="toolbar"><input type="search" id="a-q" placeholder="Buscar ticker, nombre o sector" value="' + esc(S.ui.assetsQ) + '" aria-label="Buscar activo">' + (missing ? '<span class="pill warn">' + missing + " sin categoría Lynch o bloque</span>" : "") + "</div>";
+    h += clsPanel();
+    h += '<div class="toolbar"><input type="search" id="a-q" placeholder="Buscar ticker, nombre o sector" value="' + esc(S.ui.assetsQ) + '" aria-label="Buscar activo">' + (missing ? '<span class="pill warn">' + missing + " de tus posiciones sin categoría Lynch o bloque</span>" : "") + "</div>";
     h += '<div class="tw" tabindex="0"><table class="wide"><thead><tr><th scope="col">Activo</th><th class="l" scope="col">Tipo</th><th class="l" scope="col">Cotiza en</th><th scope="col">Ratio</th><th class="l" scope="col">Subyacente</th><th class="l" scope="col">Categoría Lynch</th><th class="l" scope="col">Bloque</th><th class="l" scope="col">Sector</th><th scope="col">Operaciones</th></tr></thead><tbody>';
     list.forEach(function (a) {
       h += '<tr class="row" data-act="open-asset" data-id="' + esc(a.id) + '"><td><span class="tk">' + esc(a.id) + '</span><span class="sub">' + esc(a.name || "") + (a.mergeInto ? ' · <span class="pill">se cuenta como ' + esc(a.mergeInto) + (+a.mergeK && +a.mergeK !== 1 ? " ×" + fNum(+a.mergeK, 0, 4) : "") + "</span>" : "") + "</span></td>" +
         '<td class="l">' + esc(TYPE_LABEL[a.type] || "—") + '</td><td class="l">' + esc(CCY_LABEL[a.priceCurrency] || "—") + '</td><td class="num">' + (a.ratio ? fNum(a.ratio, 0, 4) + ":1" : "—") + "</td>" +
-        '<td class="l">' + esc(a.underlying || "—") + '</td><td class="l">' + (a.lynch ? esc(a.lynch) : '<span class="dim">—</span>') + '</td><td class="l">' + (a.block ? esc(a.block) : '<span class="dim">—</span>') + '</td><td class="l">' + esc(a.sector || "—") + '</td><td class="num">' + (counts[a.id] || 0) + "</td></tr>";
+        '<td class="l">' + esc(a.underlying || "—") + '</td><td class="l">' + (a.lynch ? esc(a.lynch) : '<span class="dim">—</span>') + '</td><td class="l">' + (a.block ? esc(E.normBlock(a.block)) + (E.normBlock(a.block) === E.EM_BLOCK ? '<span class="sub">' + esc(E.emSubOf(a)) + "</span>" : "") : '<span class="dim">—</span>') + '</td><td class="l">' + esc(a.sector || "—") + '</td><td class="num">' + (counts[a.id] || 0) + "</td></tr>";
     });
     return h + "</tbody></table></div>";
   }
@@ -1091,7 +1093,7 @@
     var col = v >= 0 ? "var(--up)" : "var(--dn)";
     return "background:color-mix(in srgb," + col + " " + pct + "%,var(--surface));color:var(--ink)";
   }
-  function saveUi() { lsSet({ v: Object.assign({}, S.ui.v, { open: {} }), evo: S.ui.evo }); }
+  function saveUi() { lsSet({ v: Object.assign({}, S.ui.v, { open: {} }), evo: S.ui.evo, home: S.ui.home || SAVED.home, tmRange: S.ui.tmRange || SAVED.tmRange }); }
   function vVariaciones() {
     var st = store.state, u = S.ui.v, c = S.calc;
     var h = ph("Variaciones", "Cuánto se movió el precio de cada activo que tenés, medido en dólar MEP. No es tu resultado: tu ganancia está en Cartera.");
@@ -1176,24 +1178,6 @@
     return h;
   }
 
-  function weekBlock() {
-    var st = store.state, c = S.calc;
-    if (!c.positions.length) return "";
-    var V = E.variations(st, c.positions.map(function (p) { return p.assetId; }), today());
-    var w = V.rows.filter(function (r) { return isNum(r.v.w1.pct); });
-    if (!w.length) return "";
-    var ups = w.slice().sort(function (a, b) { return b.v.w1.pct - a.v.w1.pct; }).slice(0, 3).filter(function (r) { return r.v.w1.pct > 0; });
-    var dns = w.slice().sort(function (a, b) { return a.v.w1.pct - b.v.w1.pct; }).slice(0, 3).filter(function (r) { return r.v.w1.pct < 0; });
-    var evs = E.evolutionStats(evoSeries().points, st.bench || {}, V.refs.w1, today()) || {};
-    var pr = { complete: isNum(evs.twr), pct: evs.twr, gainUSD: evs.gainUSD }, b = { spy: evs.spy, ips: evs.ips };
-    var li = function (r) { return "<li><span><b>" + esc(r.id) + '</b></span><span class="num ' + cls(r.v.w1.pct) + '">' + fPct(r.v.w1.pct) + "</span></li>"; };
-    var h = '<div class="sec-title"><h2>Esta semana</h2><button type="button" class="btn ghost small" data-nav="variaciones">Ver todas las variaciones</button></div>';
-    h += '<div class="cmp">' + kpi("Tu cartera (lo invertido)", pr.complete && isNum(pr.pct) ? fPct(pr.pct) : "—", cls(pr.pct), pr.complete ? fUSD(pr.gainUSD, { sign: true }) + " en la semana" : "Faltan precios de hace una semana", "teal") +
-      kpi("S&P 500 (SPY)", isNum(b.spy) ? fPct(b.spy) : "—", cls(b.spy), "En dólares", "amber") + kpi("Benchmark IPS", isNum(b.ips) ? fPct(b.ips) : "—", cls(b.ips), "55% ACWI · 35% AGG · 10% oro", "violet") + "</div>";
-    h += '<div class="movers"><div class="mv"><h2>Más subieron</h2>' + (ups.length ? "<ol>" + ups.map(li).join("") + "</ol>" : '<p class="dim" style="margin:0">Ninguno subió.</p>') + '</div><div class="mv dn"><h2>Más bajaron</h2>' + (dns.length ? "<ol>" + dns.map(li).join("") + "</ol>" : '<p class="dim" style="margin:0">Ninguno bajó.</p>') + "</div></div>";
-    return h;
-  }
-
   /* ================= EVOLUCIÓN ================= */
   var EVO_RANGES = [["m1", "1 mes"], ["m3", "3 meses"], ["ytd", "En el año"], ["y1", "1 año"], ["all", "Todo"]];
   function evoSeries() {
@@ -1201,17 +1185,17 @@
     return memo("evod:" + t, [], function () { return E.evolutionDaily(store.state, t); });
   }
   function vEvolucion() {
-    var st = store.state, rk = S.ui.evo.range || "all", t = today(), refs = E.refDates(t);
-    if (!EVO_RANGES.some(function (r) { return r[0] === rk; })) rk = "all";
+    var st = store.state, rk = S.ui.evo.range || "all", t = today();
+    if (rk !== "custom" && !EVO_RANGES.some(function (r) { return r[0] === rk; })) rk = "all";
     var h = ph("Evolución", "Cuánto vale lo que tenés invertido, día por día, en dólar MEP, y qué habrías tenido poniendo la misma plata, en las mismas fechas, en el S&P 500 o en el benchmark de tu IPS.");
     if (!st.ops.length) return h + '<div class="empty"><h2>Sin datos todavía</h2><p>Importá tus operaciones para ver la evolución.</p></div>';
     var ev = evoSeries(), pts = ev.points;
     if (pts.length < 2) return h + '<div class="empty"><h2>Faltan precios para dibujar la curva</h2><p>Tocá “Actualizar” en el panel de la izquierda: copia el historial de precios desde el repositorio.</p></div>';
-    var from = rk === "all" ? pts[0].date : refs[rk];
-    var view = pts.filter(function (p) { return p.date >= from; });
+    var rg = rangeDates(Object.assign({}, S.ui.evo, { range: rk }), t, pts[0].date), from = rg[0], to = rg[1];
+    var view = pts.filter(function (p) { return p.date >= from && p.date <= to; });
     if (view.length < 2) view = pts.slice(-2);
-    var stt = E.evolutionStats(pts, st.bench || {}, view[0].date, t) || {};
-    h += '<div class="rangebar"><span class="flabel">Período</span><div class="chips" role="group" aria-label="Período">' + EVO_RANGES.map(function (r) { return '<button type="button" class="chip" data-act="evo-range" data-v="' + r[0] + '" aria-pressed="' + (rk === r[0]) + '">' + r[1] + "</button>"; }).join("") + '</div><span class="dim" style="font-size:13px">desde el ' + fDate(view[0].date) + "</span></div>";
+    var stt = E.evolutionStats(pts, st.bench || {}, view[0].date, view[view.length - 1].date) || {};
+    h += '<div class="rangebar"><span class="flabel">Período</span><div class="chips" role="group" aria-label="Período">' + EVO_RANGES.map(function (r) { return '<button type="button" class="chip" data-act="evo-range" data-v="' + r[0] + '" aria-pressed="' + (rk === r[0]) + '">' + r[1] + "</button>"; }).join("") + (rk === "custom" ? '<span class="chip" aria-pressed="true" role="status">Personalizado</span>' : "") + '</div><span class="dim" style="font-size:13px">del ' + fDate(view[0].date) + " al " + fDate(view[view.length - 1].date) + "</span></div>";
     var last = view[view.length - 1];
     var dSpy = isNum(stt.twr) && isNum(stt.spy) ? stt.twr - stt.spy : null, dIps = isNum(stt.twr) && isNum(stt.ips) ? stt.twr - stt.ips : null;
     h += '<div class="cmp">' +
@@ -1223,13 +1207,13 @@
       (isNum(last.spyUSD) ? '<span><i class="dash" style="border-color:var(--line-spy)"></i>S&amp;P 500, misma plata · ' + fUSD(last.spyUSD, { dec: 0 }) + "</span>" : "") +
       (isNum(last.ipsUSD) ? '<span><i class="dot" style="border-color:var(--line-ips)"></i>Benchmark IPS, misma plata · ' + fUSD(last.ipsUSD, { dec: 0 }) + "</span>" : "") +
       '<span><i class="dash" style="border-color:var(--line-inv)"></i>Plata puesta (compras − ventas − rentas) · ' + fUSD(last.investedUSD, { dec: 0 }) + "</span></div>" +
-      evoChart(view, stt.peak) + '<div class="evo-tip" id="evo-tip" hidden></div></div>';
+      evoTChart("evo", view, stt.peak, 330, pts, true, function (f, tt) { S.ui.evo = { range: "custom", from: f, to: tt }; saveUi(); render(); }) + "</div>";
     var est = ev.skipped.filter(function (x) { return x.date >= view[0].date; });
     if (est.length) {
       var ids = {}; est.forEach(function (x) { (x.missing || []).concat(x.stale || []).forEach(function (m) { ids[m] = (ids[m] || 0) + 1; }); });
       h += '<p class="note"><b>Días sin cierre:</b> cuando un activo no tiene cotización ese día se usa su último cierre conocido, o su costo si todavía no cotizaba. ' + esc(Object.keys(ids).sort(function (a, b) { return ids[b] - ids[a]; }).map(function (k) { return k + " (" + ids[k] + " días)"; }).join(", ")) + "." + (ids["ALTM.E"] || ids.TX24 ? " ALTM.E (deslistada) y TX24 (vencido) siguen abiertas: cargá su cierre en Operaciones." : "") + "</p>";
     }
-    h += acctSummary(rk === "all" ? E.addDays(pts[0].date, -1) : view[0].date, t);
+    h += acctSummary(rk === "all" ? E.addDays(pts[0].date, -1) : view[0].date, view[view.length - 1].date);
     // contribución por activo
     var pr = periodReturnM(view[0].date, t);
     if (pr.contrib && pr.contrib.length) {
@@ -1276,69 +1260,11 @@
     return h;
   }
   function kfmt(v) { var a = Math.abs(v); return a >= 1e6 ? "US$ " + nf(v / 1e6, 1) + "M" : a >= 1e3 ? "US$ " + nf(v / 1e3, a >= 1e4 ? 0 : 1) + "k" : "US$ " + nf(v, 0); }
-  function evoChart(pts, peak, hh) {
-    var narrow = typeof window !== "undefined" && window.innerWidth < 700;
-    var W = narrow ? 420 : 860, H = hh ? (narrow ? Math.round(hh * 0.85) : hh) : (narrow ? 300 : 330), L = narrow ? 56 : 70, R = narrow ? 10 : 18, T = 30, B = 30;
-    var keys = ["valueUSD", "spyUSD", "ipsUSD", "investedUSD"], vals = [];
-    pts.forEach(function (p) { keys.forEach(function (k) { if (isNum(p[k])) vals.push(p[k]); }); });
-    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals), pad = (hi - lo) * 0.06 || hi * 0.05 || 1;
-    lo = Math.max(0, lo - pad); hi += pad;
-    var d0 = pts[0].date, d1 = pts[pts.length - 1].date, span = Math.max(1, E.daysBetween(d0, d1));
-    var x = function (d) { return L + (W - L - R) * E.daysBetween(d0, d) / span; };
-    var y = function (v) { return T + (H - T - B) * (1 - (v - lo) / (hi - lo)); };
-    // eje y con valores redondos
-    var step = Math.pow(10, Math.floor(Math.log10((hi - lo) / 4))), mult = [1, 2, 2.5, 5, 10].filter(function (m) { return (hi - lo) / (step * m) <= 6; })[0] || 10; step *= mult;
-    var g = "", v0 = Math.ceil(lo / step) * step;
-    for (var v = v0; v <= hi; v += step) {
-      var yy = y(v).toFixed(1);
-      g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + yy + '" y2="' + yy + '" stroke="var(--rule)" stroke-width="1"/><text x="' + (L - 8) + '" y="' + (+yy + 4) + '" text-anchor="end" font-size="11.5" fill="var(--ink3)">' + kfmt(v) + "</text>";
-    }
-    // eje x: marcas por mes (o por año si son muchos)
-    var months = span > 900 ? (narrow ? 12 : 6) : span > 400 ? (narrow ? 6 : 3) : span > 120 ? (narrow ? 2 : 1) : 0, xl = "";
-    if (months) {
-      var dd = new Date(d0 + "T12:00:00Z"); dd.setUTCDate(1); dd.setUTCMonth(dd.getUTCMonth() + 1);
-      while (true) {
-        var ds = dd.toISOString().slice(0, 10); if (ds > d1) break;
-        if (dd.getUTCMonth() % months === 0) { var xx = x(ds).toFixed(1); xl += '<line x1="' + xx + '" x2="' + xx + '" y1="' + T + '" y2="' + (H - B) + '" stroke="var(--rule)" stroke-dasharray="2 4"/><text x="' + xx + '" y="' + (H - 9) + '" text-anchor="middle" font-size="11.5" fill="var(--ink3)">' + MESES[dd.getUTCMonth()] + " " + String(dd.getUTCFullYear()).slice(2) + "</text>"; }
-        dd.setUTCMonth(dd.getUTCMonth() + 1);
-      }
-    } else {
-      xl = '<text x="' + L + '" y="' + (H - 9) + '" font-size="11.5" fill="var(--ink3)">' + fDate(d0) + '</text><text x="' + (W - R) + '" y="' + (H - 9) + '" text-anchor="end" font-size="11.5" fill="var(--ink3)">' + fDate(d1) + "</text>";
-    }
-    var path = function (k) { var d = "", pen = false; pts.forEach(function (p) { if (!isNum(p[k])) { pen = false; return; } d += (pen ? "L" : "M") + x(p.date).toFixed(1) + "," + y(p[k]).toFixed(1); pen = true; }); return d; };
-    var area = path("valueUSD") + " L" + x(d1).toFixed(1) + "," + (H - B) + " L" + x(d0).toFixed(1) + "," + (H - B) + " Z";
-    var lastP = pts[pts.length - 1], pk = "";
-    if (peak && peak.date !== lastP.date) {
-      var px = x(peak.date), py = y(peak.valueUSD), anchor = px > W - 160 ? "end" : px < L + 120 ? "start" : "middle";
-      pk = '<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="4.5" fill="var(--up)" stroke="var(--surface)" stroke-width="2"/><text x="' + px.toFixed(1) + '" y="' + (py - 10).toFixed(1) + '" text-anchor="' + anchor + '" font-size="12" font-weight="600" fill="var(--ink)">Pico ' + kfmt(peak.valueUSD) + " · " + fDateS(peak.date) + " " + peak.date.slice(2, 4) + "</text>";
-    }
-    var ends = "";
-    [["valueUSD", "var(--line-port)", 0], ["spyUSD", "var(--line-spy)", 1], ["ipsUSD", "var(--line-ips)", 2]].forEach(function (k) { if (isNum(lastP[k[0]])) ends += '<circle cx="' + x(lastP.date).toFixed(1) + '" cy="' + y(lastP[k[0]]).toFixed(1) + '" r="4" fill="' + k[1] + '" stroke="var(--surface)" stroke-width="2"/>'; });
-    S.evoGeom = { d0: d0, span: span, L: L, R: R, W: W, T: T, B: B, H: H, lo: lo, hi: hi, pts: pts };
-    return '<svg class="evo-svg" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Evolución de tu cartera contra el S&amp;P 500 y el benchmark del IPS entre ' + fDate(d0) + " y " + fDate(d1) + '">' + g + xl +
-      '<path d="' + area + '" fill="var(--line-port)" fill-opacity=".08"/>' +
-      '<path d="' + path("investedUSD") + '" fill="none" stroke="var(--line-inv)" stroke-width="1.5" stroke-dasharray="6 5"/>' +
-      '<path d="' + path("ipsUSD") + '" fill="none" stroke="var(--line-ips)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round"/>' +
-      '<path d="' + path("spyUSD") + '" fill="none" stroke="var(--line-spy)" stroke-width="2" stroke-dasharray="7 4"/>' +
-      '<path d="' + path("valueUSD") + '" fill="none" stroke="var(--line-port)" stroke-width="2.2" stroke-linejoin="round"/>' +
-      ends + pk + '<line class="evo-x" x1="0" x2="0" y1="' + T + '" y2="' + (H - B) + '" stroke="var(--ink3)" stroke-width="1" visibility="hidden"/>' +
-      '<rect class="evo-hit" x="' + L + '" y="' + T + '" width="' + (W - L - R) + '" height="' + (H - T - B) + '" fill="transparent"/></svg>';
-  }
-  function evoHover(ev) {
-    var svg = ev.target.closest && ev.target.closest(".evo-svg"), g = S.evoGeom, tip = $("#evo-tip");
-    if (!tip) return;
-    if (!svg || !g) { if (!tip.hidden) { tip.hidden = true; var l0 = $(".evo-x"); if (l0) l0.setAttribute("visibility", "hidden"); } return; }
-    var r = svg.getBoundingClientRect(), sx = (ev.clientX - r.left) / r.width * g.W;
-    if (sx < g.L || sx > g.W - g.R) { tip.hidden = true; svg.querySelector(".evo-x").setAttribute("visibility", "hidden"); return; }
-    var day = (sx - g.L) / (g.W - g.L - g.R) * g.span, target = E.addDays(g.d0, Math.round(day)), best = g.pts[0];
-    g.pts.forEach(function (p) { if (p.date <= target) best = p; });
-    var bx = g.L + (g.W - g.L - g.R) * E.daysBetween(g.d0, best.date) / g.span;
-    var ln = svg.querySelector(".evo-x"); ln.setAttribute("x1", bx.toFixed(1)); ln.setAttribute("x2", bx.toFixed(1)); ln.setAttribute("visibility", "visible");
-    var row = function (c, l, v) { return isNum(v) ? '<div><i style="background:' + c + '"></i>' + l + "<b>" + fUSD(v, { dec: 0 }) + "</b></div>" : ""; };
-    tip.innerHTML = "<strong>" + fDate(best.date) + (best.isOp ? " · operaste" : "") + "</strong>" + row("var(--line-port)", "Tu cartera", best.valueUSD) + row("var(--line-spy)", "S&amp;P 500", best.spyUSD) + row("var(--line-ips)", "Benchmark IPS", best.ipsUSD) + row("var(--line-inv)", "Plata puesta", best.investedUSD);
-    tip.hidden = false;
-    var box = svg.parentNode.getBoundingClientRect(), px = bx / g.W * r.width + (r.left - box.left);
-    tip.style.left = Math.min(Math.max(8, px + 12), box.width - tip.offsetWidth - 8) + "px"; tip.style.top = (r.top - box.top + 34) + "px";
+  function evoTChart(id, view, peak, hh, all, brush, onRange) {
+    return tChart({ id: id, pts: view, h: hh, floor0: true, aria: "Evolución de tu cartera contra el S&P 500 y el benchmark del IPS",
+      series: [{ k: "valueUSD", label: "Tu cartera", color: "var(--line-port)", width: 2.2, area: true }, { k: "spyUSD", label: "S&P 500", color: "var(--line-spy)", dash: "7 4" }, { k: "ipsUSD", label: "Benchmark IPS", color: "var(--line-ips)", dash: "2 4" }, { k: "investedUSD", label: "Plata puesta", color: "var(--line-inv)", dash: "6 5", width: 1.5, end: false }],
+      fmtY: kfmt, fmtTip: function (v) { return fUSD(v, { dec: 0 }); }, peak: peak ? { date: peak.date, v: peak.valueUSD, label: "Pico " + kfmt(peak.valueUSD) + " · " + fDateS(peak.date) + " " + peak.date.slice(2, 4) } : null,
+      full: all.map(function (p) { return { date: p.date, v: p.valueUSD }; }), from: view[0].date, to: view[view.length - 1].date, brush: brush, onRange: onRange });
   }
 
   /* Historial de precios desde la primera compra: estado y botón para completarlo */
@@ -1384,6 +1310,432 @@
       MORE.map(function (m) { return '<button type="button" data-nav="' + m[0] + '">' + (ICON[m[0]] || ICON.ajustes) + esc(m[1]) + "</button>"; }).join("") + "</div>";
   }
 
+  /* ================= GRÁFICOS DE TIEMPO (comunes) =================
+     Eje de fechas con marcas intermedias según el rango, cursor con los valores del día y,
+     debajo, un minimapa de toda la historia con el período que se ve resaltado (arrastrable). */
+  var CH = {};
+  function niceStep(range, n) {
+    if (!(range > 0)) return 1;
+    var raw = range / n, p = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / p;
+    return p * (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10);
+  }
+  function dPlus(d, n) { return E.addDays(d, n); }
+  function tickLabel(d, kind) { var m = MESES[+d.slice(5, 7) - 1]; return kind === "m" || kind === "y" ? m + " " + d.slice(2, 4) : (+d.slice(8, 10)) + " " + m; }
+  // Marcas del eje x: el paso más chico que entra en maxN (días, semanas, meses o años)
+  function timeTicks(d0, d1, maxN) {
+    var span = E.daysBetween(d0, d1);
+    if (span < 2) return [];
+    var steps = [["d", 1], ["d", 2], ["w", 1], ["w", 2], ["m", 1], ["m", 2], ["m", 3], ["m", 6], ["y", 1], ["y", 2]];
+    for (var i = 0; i < steps.length; i++) {
+      var k = steps[i][0], n = steps[i][1], out = [], d;
+      if (k === "d") { for (d = dPlus(d0, n); d <= d1; d = dPlus(d, n)) out.push(d); }
+      else if (k === "w") { d = dPlus(d0, 1); while (new Date(d + "T12:00:00Z").getUTCDay() !== 1) d = dPlus(d, 1); var wi = 0; for (; d <= d1; d = dPlus(d, 7)) { if (wi++ % n === 0) out.push(d); } }
+      else {
+        var dt = new Date(d0.slice(0, 7) + "-01T12:00:00Z"); dt.setUTCMonth(dt.getUTCMonth() + 1);
+        for (; ; dt.setUTCMonth(dt.getUTCMonth() + 1)) { d = dt.toISOString().slice(0, 10); if (d > d1) break; if (k === "m" ? dt.getUTCMonth() % n === 0 : dt.getUTCMonth() === 0 && dt.getUTCFullYear() % n === 0) out.push(d); }
+      }
+      if (out.length && out.length <= maxN) return out.map(function (x) { return { date: x, label: tickLabel(x, k) }; });
+    }
+    return [];
+  }
+  function spanTxt(days) {
+    if (days < 60) return days + " días";
+    var m = Math.round(days / 30.44);
+    if (m < 24) return m + " meses";
+    var y = Math.floor(m / 12), r = m % 12;
+    return y + " años" + (r ? " y " + r + " mes" + (r > 1 ? "es" : "") : "");
+  }
+  // o: {id, pts:[{date,...}], series:[{k,label,color,dash,width,area}], fmtY, fmtTip, h, peak, marks:[{date,v,sell}], aria,
+  //     full:[{date,v}] (minimapa), from, to, brush (bool), onRange(from,to), dots}
+  function tChart(o) {
+    var narrow = typeof window !== "undefined" && window.innerWidth < 700;
+    var W = narrow ? 420 : 860, H = Math.round((o.h || 320) * (narrow ? 0.9 : 1)), L = narrow ? 56 : 70, R = narrow ? 12 : 18, T = 26, B = 30;
+    var pts = o.pts, vals = [];
+    pts.forEach(function (p) { o.series.forEach(function (s) { if (isNum(p[s.k])) vals.push(p[s.k]); }); });
+    (o.marks || []).forEach(function (m) { vals.push(m.v); });
+    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals), pad = (hi - lo) * 0.08 || Math.abs(hi) * 0.05 || 0.01;
+    lo -= pad; hi += pad; if (o.floor0 && lo < 0 && Math.min.apply(null, vals) >= 0) lo = 0;
+    var d0 = pts[0].date, d1 = pts[pts.length - 1].date, span = Math.max(1, E.daysBetween(d0, d1));
+    var x = function (d) { return L + (W - L - R) * E.daysBetween(d0, d) / span; };
+    var y = function (v) { return T + (H - T - B) * (1 - (v - lo) / (hi - lo)); };
+    var g = "", st = niceStep(hi - lo, narrow ? 4 : 5);
+    for (var v = Math.ceil(lo / st) * st; v <= hi + 1e-9; v += st) {
+      var yy = y(v).toFixed(1);
+      g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + yy + '" y2="' + yy + '" stroke="var(--rule)"' + (Math.abs(v) < st / 1e6 && o.zeroLine ? ' stroke-width="1.5" stroke-opacity="1" style="stroke:var(--rule2)"' : "") + '/><text x="' + (L - 8) + '" y="' + (+yy + 4) + '" text-anchor="end" font-size="11.5" fill="var(--ink3)">' + o.fmtY(v) + "</text>";
+    }
+    var ticks = timeTicks(d0, d1, narrow ? 4 : 8), xl = "";
+    ticks.forEach(function (t) { var xx = x(t.date).toFixed(1); xl += '<line x1="' + xx + '" x2="' + xx + '" y1="' + T + '" y2="' + (H - B) + '" stroke="var(--rule)" stroke-dasharray="2 4"/><text x="' + xx + '" y="' + (H - 9) + '" text-anchor="middle" font-size="11.5" fill="var(--ink3)">' + t.label + "</text>"; });
+    if (!ticks.length) xl = '<text x="' + L + '" y="' + (H - 9) + '" font-size="11.5" fill="var(--ink3)">' + fDate(d0) + '</text><text x="' + (W - R) + '" y="' + (H - 9) + '" text-anchor="end" font-size="11.5" fill="var(--ink3)">' + fDate(d1) + "</text>";
+    var path = function (k) { var d = "", pen = false; pts.forEach(function (p) { if (!isNum(p[k])) { pen = false; return; } d += (pen ? "L" : "M") + x(p.date).toFixed(1) + "," + y(p[k]).toFixed(1); pen = true; }); return d; };
+    var body = "", lastP = pts[pts.length - 1];
+    o.series.slice().reverse().forEach(function (s) {
+      var pth = path(s.k); if (!pth) return;
+      if (s.area) body += '<path d="' + pth + " L" + x(d1).toFixed(1) + "," + (H - B) + " L" + x(d0).toFixed(1) + "," + (H - B) + ' Z" fill="' + s.color + '" fill-opacity=".08"/>';
+      body += '<path d="' + pth + '" fill="none" stroke="' + s.color + '" stroke-width="' + (s.width || 2) + '"' + (s.dash ? ' stroke-dasharray="' + s.dash + '" stroke-linecap="round"' : "") + ' stroke-linejoin="round"/>';
+    });
+    if (o.dots) body += pts.map(function (p) { var s = o.series[0]; return isNum(p[s.k]) ? '<circle cx="' + x(p.date).toFixed(1) + '" cy="' + y(p[s.k]).toFixed(1) + '" r="2.2" fill="' + s.color + '"/>' : ""; }).join("");
+    o.series.forEach(function (s) { if (s.end !== false && isNum(lastP[s.k])) body += '<circle cx="' + x(lastP.date).toFixed(1) + '" cy="' + y(lastP[s.k]).toFixed(1) + '" r="4" fill="' + s.color + '" stroke="var(--surface)" stroke-width="2"/>'; });
+    (o.marks || []).forEach(function (m) { body += '<circle cx="' + x(m.date).toFixed(1) + '" cy="' + y(m.v).toFixed(1) + '" r="5.5" fill="' + (m.sell ? "var(--dn)" : "var(--up)") + '" stroke="var(--surface)" stroke-width="2"><title>' + (m.sell ? "Venta" : "Compra") + " " + fDate(m.date) + ": " + esc(o.fmtTip(m.v)) + "</title></circle>"; });
+    if (o.peak && o.peak.date !== lastP.date && isNum(o.peak.v)) {
+      var px = x(o.peak.date), py = y(o.peak.v), anchor = px > W - 160 ? "end" : px < L + 120 ? "start" : "middle";
+      body += '<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="4.5" fill="var(--up)" stroke="var(--surface)" stroke-width="2"/><text x="' + px.toFixed(1) + '" y="' + (py - 10).toFixed(1) + '" text-anchor="' + anchor + '" font-size="12" font-weight="600" fill="var(--ink)">' + esc(o.peak.label) + "</text>";
+    }
+    CH[o.id] = { d0: d0, span: span, L: L, R: R, W: W, T: T, B: B, H: H, pts: pts, series: o.series, fmtTip: o.fmtTip, tipExtra: o.tipExtra, onRange: o.onRange };
+    var svg = '<svg class="tc-svg" data-tc="' + o.id + '" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(o.aria || "") + " entre el " + fDate(d0) + " y el " + fDate(d1) + '">' + g + xl + body +
+      '<line class="tc-x" x1="0" x2="0" y1="' + T + '" y2="' + (H - B) + '" stroke="var(--ink3)" stroke-width="1" visibility="hidden"/><rect x="' + L + '" y="' + T + '" width="' + (W - L - R) + '" height="' + (H - T - B) + '" fill="transparent"/></svg>';
+    return '<div class="tc" data-tc="' + o.id + '">' + svg + '<div class="evo-tip tc-tip" hidden></div>' + (o.full && o.full.length > 2 ? tcMini(o, W, L, R) : "") + "</div>";
+  }
+  function tcMini(o, W, L, R) {
+    var full = o.full, Hm = 44, f0 = full[0].date, f1 = full[full.length - 1].date, sp = Math.max(1, E.daysBetween(f0, f1));
+    var vs = full.map(function (p) { return p.v; }).filter(isNum), lo = Math.min.apply(null, vs), hi = Math.max.apply(null, vs); if (hi === lo) hi = lo + 1;
+    var x = function (d) { return L + (W - L - R) * Math.max(0, Math.min(1, E.daysBetween(f0, d) / sp)); };
+    var y = function (v) { return 4 + (Hm - 8) * (1 - (v - lo) / (hi - lo)); };
+    var line = "", pen = false; full.forEach(function (p) { if (!isNum(p.v)) { pen = false; return; } line += (pen ? "L" : "M") + x(p.date).toFixed(1) + "," + y(p.v).toFixed(1); pen = true; });
+    var from = o.from < f0 ? f0 : o.from, to = o.to > f1 ? f1 : o.to;
+    var yr = "", dt = new Date(f0.slice(0, 4) + "-01-01T12:00:00Z");
+    for (dt.setUTCFullYear(dt.getUTCFullYear() + 1); dt.toISOString().slice(0, 10) <= f1; dt.setUTCFullYear(dt.getUTCFullYear() + 1)) { var yx = x(dt.toISOString().slice(0, 10)).toFixed(1); yr += '<line x1="' + yx + '" x2="' + yx + '" y1="0" y2="' + Hm + '" stroke="var(--rule2)"/><text x="' + (+yx + 3) + '" y="11" font-size="10" fill="var(--ink3)">' + dt.getUTCFullYear() + "</text>"; }
+    CH[o.id].mini = { f0: f0, sp: sp, L: L, R: R, W: W, from: from, to: to, brush: !!o.brush, f1: f1 };
+    var x0 = x(from), x1 = Math.max(x(to), x0 + 3);
+    var svg = '<svg class="tc-mini' + (o.brush ? " brush" : "") + '" data-tc="' + o.id + '" viewBox="0 0 ' + W + " " + Hm + '" preserveAspectRatio="none"' +
+      (o.brush ? ' tabindex="0" role="slider" aria-label="Período del gráfico: arrastrá para moverlo o sus bordes para cambiar el largo; con las flechas se mueve" aria-valuetext="' + esc(fDate(from) + " a " + fDate(to)) + '"' : ' role="img" aria-label="Período del gráfico dentro de toda la historia"') + ">" +
+      '<rect x="' + L + '" y="0" width="' + (W - L - R) + '" height="' + Hm + '" fill="var(--sunk)"/>' + yr +
+      '<path d="' + line + '" fill="none" stroke="var(--line-port)" stroke-width="1.4" vector-effect="non-scaling-stroke"/>' +
+      '<rect class="m-l" x="' + L + '" y="0" width="' + Math.max(0, x0 - L).toFixed(1) + '" height="' + Hm + '" fill="var(--surface)" fill-opacity=".62"/>' +
+      '<rect class="m-r" x="' + x1.toFixed(1) + '" y="0" width="' + Math.max(0, W - R - x1).toFixed(1) + '" height="' + Hm + '" fill="var(--surface)" fill-opacity=".62"/>' +
+      '<rect class="m-w" x="' + x0.toFixed(1) + '" y="0.5" width="' + (x1 - x0).toFixed(1) + '" height="' + (Hm - 1) + '" fill="var(--accent)" fill-opacity=".10" stroke="var(--accent)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>' +
+      (o.brush ? '<rect class="m-h1" x="' + (x0 - 3).toFixed(1) + '" y="12" width="6" height="' + (Hm - 24) + '" rx="2" fill="var(--accent)"/><rect class="m-h2" x="' + (x1 - 3).toFixed(1) + '" y="12" width="6" height="' + (Hm - 24) + '" rx="2" fill="var(--accent)"/>' : "") + "</svg>";
+    return '<div class="tc-minibox">' + svg + '<p class="tc-cap">' + miniCap(from, to, f0, f1, o.brush) + "</p></div>";
+  }
+  function miniCap(from, to, f0, f1, brush) {
+    return "<b>" + spanTxt(E.daysBetween(from, to)) + "</b> · del " + fDate(from) + " al " + fDate(to) + ' <span class="dim">de ' + spanTxt(E.daysBetween(f0, f1)) + " de historia" + (brush ? " · arrastrá el recuadro o sus bordes para cambiar el período" : "") + "</span>";
+  }
+  function tcHover(ev) {
+    var svg = ev.target.closest && ev.target.closest(".tc-svg");
+    if (S.tcOn && (!svg || svg.getAttribute("data-tc") !== S.tcOn)) {
+      var box0 = document.querySelector('.tc[data-tc="' + S.tcOn + '"]');
+      if (box0) { box0.querySelector(".tc-tip").hidden = true; box0.querySelector(".tc-x").setAttribute("visibility", "hidden"); }
+      S.tcOn = null;
+    }
+    if (!svg) return;
+    var id = svg.getAttribute("data-tc"), g = CH[id], box = svg.parentNode, tip = box.querySelector(".tc-tip");
+    if (!g || !tip) return;
+    var r = svg.getBoundingClientRect(), sx = (ev.clientX - r.left) / r.width * g.W;
+    if (sx < g.L || sx > g.W - g.R) { tip.hidden = true; svg.querySelector(".tc-x").setAttribute("visibility", "hidden"); return; }
+    S.tcOn = id;
+    var target = E.addDays(g.d0, Math.round((sx - g.L) / (g.W - g.L - g.R) * g.span)), best = g.pts[0];
+    g.pts.forEach(function (p) { if (p.date <= target) best = p; });
+    var bx = g.L + (g.W - g.L - g.R) * E.daysBetween(g.d0, best.date) / g.span, ln = svg.querySelector(".tc-x");
+    ln.setAttribute("x1", bx.toFixed(1)); ln.setAttribute("x2", bx.toFixed(1)); ln.setAttribute("visibility", "visible");
+    tip.innerHTML = "<strong>" + fDate(best.date) + (best.isOp ? " · operaste" : "") + "</strong>" + g.series.map(function (s) { return isNum(best[s.k]) ? '<div><i style="background:' + s.color + '"></i>' + esc(s.label) + "<b>" + esc(g.fmtTip(best[s.k], s.k)) + "</b></div>" : ""; }).join("") + (g.tipExtra ? g.tipExtra(best) : "");
+    tip.hidden = false;
+    var bb = box.getBoundingClientRect(), px = bx / g.W * r.width + (r.left - bb.left);
+    tip.style.left = Math.min(Math.max(8, px + 12), bb.width - tip.offsetWidth - 8) + "px"; tip.style.top = (r.top - bb.top + 30) + "px";
+  }
+  // Minimapa: arrastre del recuadro (mover) o de sus bordes (largo); clic afuera lo centra ahí
+  function tcMiniDate(m, svg, clientX) { var r = svg.getBoundingClientRect(), sx = (clientX - r.left) / r.width * m.W; return E.addDays(m.f0, Math.round(Math.max(0, Math.min(1, (sx - m.L) / (m.W - m.L - m.R))) * m.sp)); }
+  function tcMiniDraw(svg, m) {
+    var x = function (d) { return m.L + (m.W - m.L - m.R) * E.daysBetween(m.f0, d) / m.sp; }, x0 = x(m.from), x1 = Math.max(x(m.to), x0 + 3), q = function (s) { return svg.querySelector(s); };
+    q(".m-w").setAttribute("x", x0.toFixed(1)); q(".m-w").setAttribute("width", (x1 - x0).toFixed(1));
+    q(".m-l").setAttribute("width", Math.max(0, x0 - m.L).toFixed(1)); q(".m-r").setAttribute("x", x1.toFixed(1)); q(".m-r").setAttribute("width", Math.max(0, m.W - m.R - x1).toFixed(1));
+    if (q(".m-h1")) { q(".m-h1").setAttribute("x", (x0 - 3).toFixed(1)); q(".m-h2").setAttribute("x", (x1 - 3).toFixed(1)); }
+    svg.setAttribute("aria-valuetext", fDate(m.from) + " a " + fDate(m.to));
+    var cap = svg.parentNode.querySelector(".tc-cap"); if (cap) cap.innerHTML = miniCap(m.from, m.to, m.f0, m.f1, true);
+  }
+  function tcClamp(m, from, to, keepLen) {
+    var len = E.daysBetween(from, to);
+    if (from < m.f0) { from = m.f0; if (keepLen) to = E.addDays(from, len); }
+    if (to > m.f1) { to = m.f1; if (keepLen) from = E.addDays(to, -len); if (from < m.f0) from = m.f0; }
+    if (E.daysBetween(from, to) < 4) { if (to === m.f1) from = E.addDays(to, -4); else to = E.addDays(from, 4); }
+    m.from = from; m.to = to;
+  }
+  function tcDown(ev) {
+    var svg = ev.target.closest && ev.target.closest(".tc-mini.brush"); if (!svg) return;
+    var m = (CH[svg.getAttribute("data-tc")] || {}).mini; if (!m) return;
+    ev.preventDefault();
+    var r = svg.getBoundingClientRect(), px = function (d) { return r.left + (m.L + (m.W - m.L - m.R) * E.daysBetween(m.f0, d) / m.sp) / m.W * r.width; };
+    var cx = ev.clientX, mode = Math.abs(cx - px(m.from)) <= 9 ? "l" : Math.abs(cx - px(m.to)) <= 9 ? "r" : cx > px(m.from) && cx < px(m.to) ? "move" : "jump";
+    var d = tcMiniDate(m, svg, cx), len = E.daysBetween(m.from, m.to);
+    if (mode === "jump") { tcClamp(m, E.addDays(d, -Math.round(len / 2)), E.addDays(d, len - Math.round(len / 2)), true); tcMiniDraw(svg, m); mode = "move"; }
+    S.tcDrag = { svg: svg, m: m, mode: mode, start: d, from0: m.from, to0: m.to, id: svg.getAttribute("data-tc") };
+    try { svg.setPointerCapture(ev.pointerId); } catch (e) { /* */ }
+  }
+  function tcMove(ev) {
+    var dg = S.tcDrag; if (!dg) return tcHover(ev);
+    var m = dg.m, d = tcMiniDate(m, dg.svg, ev.clientX), delta = E.daysBetween(dg.start, d);
+    if (dg.mode === "move") tcClamp(m, E.addDays(dg.from0, delta), E.addDays(dg.to0, delta), true);
+    else if (dg.mode === "l") tcClamp(m, d < dg.to0 ? d : E.addDays(dg.to0, -4), dg.to0);
+    else tcClamp(m, dg.from0, d > dg.from0 ? d : E.addDays(dg.from0, 4));
+    tcMiniDraw(dg.svg, m);
+  }
+  function tcUp() {
+    var dg = S.tcDrag; if (!dg) return; S.tcDrag = null;
+    var g = CH[dg.id]; if (g && g.onRange && (dg.m.from !== dg.from0 || dg.m.to !== dg.to0)) g.onRange(dg.m.from, dg.m.to);
+  }
+  function tcKey(ev) {
+    var svg = ev.target.closest && ev.target.closest(".tc-mini.brush"); if (!svg || (ev.key !== "ArrowLeft" && ev.key !== "ArrowRight")) return;
+    var id = svg.getAttribute("data-tc"), g = CH[id], m = g && g.mini; if (!m) return;
+    ev.preventDefault();
+    var step = Math.max(1, Math.round(E.daysBetween(m.from, m.to) / 5)) * (ev.key === "ArrowLeft" ? -1 : 1), f0 = m.from, t0 = m.to;
+    tcClamp(m, E.addDays(m.from, step), E.addDays(m.to, step), true);
+    if (m.from !== f0 || m.to !== t0) { g.onRange(m.from, m.to); setTimeout(function () { var s2 = document.querySelector('.tc-mini[data-tc="' + id + '"]'); if (s2) s2.focus(); }, 0); }
+  }
+  // Rango elegido en un gráfico: [desde, hasta] a partir de una clave (w1, m1, …), "days" o "custom"
+  function rangeDates(r, t, firstDate) {
+    var refs = E.refDates(t);
+    if (r.range === "custom" && r.from && r.to) return [r.from < firstDate ? firstDate : r.from, r.to > t ? t : r.to];
+    if (r.range === "days" && +r.days > 0) return [E.addDays(t, -Math.round(+r.days)), t];
+    if (r.range === "all") return [firstDate, t];
+    return [refs[r.range] || refs.w1, t];
+  }
+  function sparkSvg(vals, up) {
+    if (vals.length < 2) return '<svg class="spark" viewBox="0 0 80 24" aria-hidden="true"></svg>';
+    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals); if (hi === lo) { hi += 1; lo -= 1; }
+    var d = vals.map(function (v, i) { return (i ? "L" : "M") + (2 + 76 * i / (vals.length - 1)).toFixed(1) + "," + (2 + 20 * (1 - (v - lo) / (hi - lo))).toFixed(1); }).join("");
+    var y0 = (2 + 20 * (1 - (vals[0] - lo) / (hi - lo))).toFixed(1);
+    return '<svg class="spark" viewBox="0 0 80 24" aria-hidden="true"><line x1="2" x2="78" y1="' + y0 + '" y2="' + y0 + '" stroke="var(--rule2)" stroke-dasharray="2 3"/><path d="' + d + '" fill="none" stroke="' + (up ? "var(--up)" : "var(--dn)") + '" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+  }
+  function priceSeriesMep(id, from, to) {
+    var st = store.state, a = st.assets[id], s = st.prices[id] || {};
+    return Object.keys(s).filter(function (d) { return d >= from && d <= to; }).sort().map(function (d) { var p = E.priceAt(s, d), m = p && E.priceInMep(p, a, st.fx); return m ? m.v : null; }).filter(isNum);
+  }
+
+  /* ================= INICIO: cómo se movió la cartera ================= */
+  var HOME_RANGES = [["w1", "1 semana"], ["m1", "1 mes"], ["m3", "3 meses"], ["ytd", "En el año"]];
+  function homeUi() { return S.ui.home || (S.ui.home = Object.assign({ range: "w1", mode: "usd", days: "" }, SAVED.home || {})); }
+  function homeBlock() {
+    var st = store.state, c = S.calc, hu = homeUi(), t = today();
+    var ev = evoSeries(), pts = ev.points;
+    if (pts.length < 2) return "";
+    var rg = rangeDates(hu, t, pts[0].date), from = rg[0], to = rg[1];
+    var view = pts.filter(function (p) { return p.date >= from && p.date <= to; });
+    var prev = pts.filter(function (p) { return p.date < from; }).slice(-1);
+    if (prev.length) view = prev.concat(view);
+    if (view.length < 2) view = pts.slice(-2);
+    var stt = E.evolutionStats(pts, st.bench || {}, view[0].date, to) || {};
+    var spy0 = E.priceAt((st.bench || {}).SPY, view[0].date), a0 = view[0];
+    var data = view.map(function (p) {
+      var sp = E.priceAt((st.bench || {}).SPY, p.date);
+      return { date: p.date, isOp: p.isOp, valueUSD: p.valueUSD, spyUSD: p.spyUSD, pct: a0.twr ? p.twr / a0.twr - 1 : null, spyPct: spy0 && sp ? sp.p / spy0.p - 1 : null };
+    });
+    var pctMode = hu.mode === "pct", last = view[view.length - 1];
+    var chips = HOME_RANGES.map(function (r) { return '<button type="button" class="chip" data-act="home-range" data-v="' + r[0] + '" aria-pressed="' + (hu.range === r[0]) + '">' + r[1] + "</button>"; }).join("") +
+      '<button type="button" class="chip" data-act="home-range" data-v="days" aria-pressed="' + (hu.range === "days") + '">Elegir días</button>' + (hu.range === "custom" ? '<span class="chip" aria-pressed="true" role="status">Personalizado</span>' : "");
+    var h = '<section class="homechart" aria-labelledby="hc-h"><div class="sec-title" style="margin-top:22px"><h2 id="hc-h">Cómo se movió tu cartera</h2><div class="seg" role="group" aria-label="Mostrar en"><button type="button" data-act="home-mode" data-v="usd" aria-pressed="' + !pctMode + '">US$</button><button type="button" data-act="home-mode" data-v="pct" aria-pressed="' + pctMode + '">%</button></div></div>';
+    h += '<div class="rangebar"><div class="chips" role="group" aria-label="Período">' + chips + "</div>" +
+      (hu.range === "days" ? '<form class="daysform" data-form="home-days"><label for="home-days">Últimos</label><input id="home-days" type="number" min="2" max="3650" inputmode="numeric" value="' + esc(hu.days || "") + '" placeholder="10"><span>días</span><button type="submit" class="btn sec small">Ver</button></form>' : "") + "</div>";
+    h += '<div class="hc-head"><div><span class="hc-v ' + cls(stt.twr) + '">' + (pctMode ? fPct(stt.twr) : fUSD(stt.gainUSD, { sign: true, dec: 0 })) + '</span> <span class="' + cls(stt.twr) + '">' + (pctMode ? fUSD(stt.gainUSD, { sign: true, dec: 0 }) : fPct(stt.twr)) + '</span><span class="dim"> en ' + spanTxt(E.daysBetween(from > view[0].date ? from : view[0].date, last.date)) + "</span></div>" +
+      '<div class="dim" style="font-size:13.5px">S&amp;P 500 en el mismo período: <b class="' + cls(stt.spy) + '">' + fPct(stt.spy) + "</b>" + (isNum(stt.twr) && isNum(stt.spy) ? " · " + (stt.twr >= stt.spy ? "le ganaste por " : "te ganó por ") + nf(Math.abs(stt.twr - stt.spy) * 100, 1) + " p.p." : "") + "</div></div>";
+    var series = pctMode ? [{ k: "pct", label: "Tu cartera", color: "var(--line-port)", width: 2.4, area: false }, { k: "spyPct", label: "S&P 500", color: "var(--line-spy)", dash: "2 4" }]
+      : [{ k: "valueUSD", label: "Tu cartera", color: "var(--line-port)", width: 2.4, area: true }, { k: "spyUSD", label: "S&P 500, misma plata", color: "var(--line-spy)", dash: "2 4" }];
+    h += '<div class="chartbox"><div class="legend"><span><i style="background:var(--line-port)"></i>Tu cartera' + (pctMode ? "" : " · <b>" + fUSD(last.valueUSD, { dec: 0 }) + "</b>") + '</span><span><i class="dot" style="border-color:var(--line-spy)"></i>S&amp;P 500' + (pctMode ? "" : ", misma plata") + "</span></div>" +
+      tChart({ id: "home", pts: data, series: series, h: 260, zeroLine: pctMode, aria: pctMode ? "Variación de tu cartera y del S&P 500" : "Valor de tu cartera y del S&P 500 con la misma plata",
+        fmtY: pctMode ? function (v) { return fPct(v, Math.abs(v) < 0.1 ? 1 : 0); } : kfmt, fmtTip: pctMode ? function (v) { return fPct(v); } : function (v) { return fUSD(v, { dec: 0 }); },
+        full: pts.map(function (p) { return { date: p.date, v: p.valueUSD }; }), from: view[0].date, to: last.date, brush: true,
+        onRange: function (f, tt) { var u = homeUi(); u.range = "custom"; u.from = f; u.to = tt; saveUi(); render(); } }) + "</div>";
+    h += homeMovers(view[0].date, last.date);
+    return h + "</section>";
+  }
+  function homeMovers(from, to) {
+    var st = store.state, c = S.calc;
+    var rows = c.positions.map(function (p) {
+      var ch = E.priceChangeSince(st, p.assetId, from, to);
+      if (!ch || !isNum(ch.pct)) return null;
+      return { id: p.assetId, pct: ch.pct, usd: isNum(p.valueUSD) ? p.valueUSD - p.valueUSD / (1 + ch.pct) : null, spark: priceSeriesMep(p.assetId, ch.from.date, to) };
+    }).filter(Boolean);
+    if (!rows.length) return "";
+    var ups = rows.filter(function (r) { return r.pct > 0; }).sort(function (a, b) { return b.pct - a.pct; }).slice(0, 5);
+    var dns = rows.filter(function (r) { return r.pct < 0; }).sort(function (a, b) { return a.pct - b.pct; }).slice(0, 5);
+    var li = function (r) { return '<li><button type="button" class="mvrow" data-act="open-asset" data-id="' + esc(r.id) + '"><b class="tk">' + esc(r.id) + "</b>" + sparkSvg(r.spark, r.pct >= 0) + '<span class="num ' + cls(r.pct) + '">' + fPct(r.pct) + '</span><span class="num dim mvusd">' + (isNum(r.usd) ? "(" + fUSD(r.usd, { sign: true, dec: 0 }) + ")" : "") + "</span></button></li>"; };
+    return '<div class="movers hm"><div class="mv"><h3>Más subieron</h3>' + (ups.length ? "<ol>" + ups.map(li).join("") + "</ol>" : '<p class="dim" style="margin:0">Ninguno subió.</p>') + '</div><div class="mv dn"><h3>Más bajaron</h3>' + (dns.length ? "<ol>" + dns.map(li).join("") + "</ol>" : '<p class="dim" style="margin:0">Ninguno bajó.</p>') + "</div></div>" +
+      '<p class="note" style="margin-top:-6px">Variación del precio en dólar MEP en el período; entre paréntesis, cuánto ganó o perdió en US$ lo que tenés hoy de cada activo. Todos los activos están en <button type="button" class="linkish" data-nav="variaciones">Variaciones</button>.</p>';
+  }
+
+  /* ================= CARTERA › RESUMEN ================= */
+  var CAT_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"];
+  var REGIONES = ["EE.UU.", "Europa", "Reino Unido / Australia", "Japón", "Canadá", "Global", "Oro (global)", "Argentina", "Brasil", "China", "Chile", "Latinoamérica", "Emergentes (varios)"];
+  var SECTORES = ["Tecnología / IA", "Semiconductores", "Comercio electrónico", "Fintech y pagos", "Finanzas", "Salud", "Consumo masivo", "Consumo y viajes", "Medios y entretenimiento", "Energía y petróleo", "Electricidad", "Oro y mineras de oro", "Minería y materiales", "Industria", "Diversificado", "Renta fija"];
+  function hbars(title, rows, note, total) {
+    var max = rows.reduce(function (m, r) { return Math.max(m, r.v); }, 0) || 1;
+    return '<div class="panel hb"><h3>' + esc(title) + '</h3><ul class="hbl">' + rows.map(function (r) {
+      var w = total > 0 ? r.v / total : 0;
+      return '<li><span class="hl">' + esc(r.label) + '</span><span class="ht"><i style="width:' + (r.v / max * 100).toFixed(1) + "%" + (r.color ? ";background:" + r.color : "") + '"></i></span><span class="num hv">' + fPct(w, w < 0.1 ? 1 : 0).replace("+", "") + "</span></li>";
+    }).join("") + "</ul>" + (note ? '<p class="note" style="margin:8px 0 0">' + note + "</p>" : "") + "</div>";
+  }
+  function groupBy(list, keyFn) {
+    var m = {}; list.forEach(function (p) { var k = keyFn(p) || "Sin clasificar"; m[k] = (m[k] || 0) + p.valueUSD; });
+    return Object.keys(m).map(function (k) { return { label: k, v: m[k] }; }).sort(function (a, b) { return (a.label === "Sin clasificar") - (b.label === "Sin clasificar") || b.v - a.v; });
+  }
+  function donutSvg(slices, total) {
+    var R0 = 70, R1 = 44, cx = 80, cy = 80, a = -Math.PI / 2, d = "";
+    slices.forEach(function (s, i) {
+      var ang = total > 0 ? s.v / total * Math.PI * 2 : 0; if (ang <= 0) return;
+      var gap = slices.length > 1 ? Math.min(0.012, ang / 4) : 0, a0 = a + gap, a1 = a + ang - gap, big = a1 - a0 > Math.PI ? 1 : 0;
+      var p = function (r, t) { return (cx + r * Math.cos(t)).toFixed(2) + "," + (cy + r * Math.sin(t)).toFixed(2); };
+      if (ang >= Math.PI * 2 - 1e-6) d += '<circle cx="80" cy="80" r="' + ((R0 + R1) / 2) + '" fill="none" stroke="' + s.color + '" stroke-width="' + (R0 - R1) + '"/>';
+      else d += '<path d="M' + p(R0, a0) + " A" + R0 + "," + R0 + " 0 " + big + " 1 " + p(R0, a1) + " L" + p(R1, a1) + " A" + R1 + "," + R1 + " 0 " + big + " 0 " + p(R1, a0) + ' Z" fill="' + s.color + '"><title>' + esc(s.label) + " · " + fPct(s.v / total, 1).replace("+", "") + "</title></path>";
+      a += ang;
+    });
+    return '<svg class="donut" viewBox="0 0 160 160" role="img" aria-label="Composición por bloque">' + d + '<text x="80" y="76" text-anchor="middle" font-size="11" fill="var(--ink3)">Total</text><text x="80" y="94" text-anchor="middle" font-size="15" font-weight="700" fill="var(--ink)">' + kfmt(total) + "</text></svg>";
+  }
+  // Mapa de rectángulos (squarified): tamaño = peso, color = variación del precio en el período
+  function squarify(items, x, y, w, h) {
+    var out = [], rest = items.slice(), tot = rest.reduce(function (t, i) { return t + i.v; }, 0);
+    if (!(tot > 0)) return out;
+    var scale = w * h / tot;
+    function worst(row, side) { var s = row.reduce(function (t, r) { return t + r.v * scale; }, 0), mx = Math.max.apply(null, row.map(function (r) { return r.v * scale; })), mn = Math.min.apply(null, row.map(function (r) { return r.v * scale; })); return Math.max(side * side * mx / (s * s), s * s / (side * side * mn)); }
+    while (rest.length) {
+      var side = Math.min(w, h), row = [rest.shift()];
+      while (rest.length && worst(row.concat([rest[0]]), side) <= worst(row, side)) row.push(rest.shift());
+      var sum = row.reduce(function (t, r) { return t + r.v * scale; }, 0), thick = sum / side, off = 0;
+      row.forEach(function (r) { var len = r.v * scale / thick; if (w >= h) out.push({ it: r, x: x, y: y + off, w: thick, h: len }); else out.push({ it: r, x: x + off, y: y, w: len, h: thick }); off += len; });
+      if (w >= h) { x += thick; w -= thick; } else { y += thick; h -= thick; }
+    }
+    return out;
+  }
+  var TM_RANGES = [["w1", "1 semana"], ["m1", "1 mes"], ["m3", "3 meses"], ["ytd", "En el año"]];
+  function treemapHtml() {
+    var st = store.state, c = S.calc, rk = S.ui.tmRange || "m1", refs = E.refDates(today());
+    var V = memo("varpos", [], function () { return E.variations(st, c.positions.map(function (p) { return p.assetId; }), today()); }), vv = {};
+    V.rows.forEach(function (r) { vv[r.id] = r.v; });
+    var items = c.positions.filter(function (p) { return p.valueUSD > 0; }).sort(function (a, b) { return b.valueUSD - a.valueUSD; }).map(function (p) { var x = vv[p.assetId] && vv[p.assetId][rk]; return { id: p.assetId, v: p.valueUSD, pct: x ? x.pct : null, w: p.weight }; });
+    var narrow = typeof window !== "undefined" && window.innerWidth < 700, W = narrow ? 360 : 860, H = narrow ? 420 : 380;
+    var rects = squarify(items, 0, 0, W, H);
+    var g = rects.map(function (r) {
+      var it = r.it, big = r.w > 46 && r.h > 30, mid = r.w > 30 && r.h > 16;
+      var fill = isNum(it.pct) ? "color-mix(in srgb," + (it.pct >= 0 ? "var(--up)" : "var(--dn)") + " " + Math.round(14 + Math.min(Math.abs(it.pct) / 0.15, 1) * 46) + "%,var(--surface))" : "var(--sunk)";
+      return '<g class="tm" data-act="open-asset" data-id="' + esc(it.id) + '"><rect x="' + (r.x + 1).toFixed(1) + '" y="' + (r.y + 1).toFixed(1) + '" width="' + Math.max(0, r.w - 2).toFixed(1) + '" height="' + Math.max(0, r.h - 2).toFixed(1) + '" rx="3" style="fill:' + fill + '" stroke="var(--surface)"><title>' + esc(it.id) + " · " + fPct(it.w, 1).replace("+", "") + " de la cartera · " + (isNum(it.pct) ? fPct(it.pct) : "sin variación") + "</title></rect>" +
+        (mid ? '<text x="' + (r.x + 6).toFixed(1) + '" y="' + (r.y + 15).toFixed(1) + '" font-size="' + (big ? 12.5 : 10.5) + '" font-weight="700" fill="var(--ink)">' + esc(it.id) + "</text>" : "") +
+        (big ? '<text x="' + (r.x + 6).toFixed(1) + '" y="' + (r.y + 30).toFixed(1) + '" font-size="11.5" fill="var(--ink2)">' + (isNum(it.pct) ? fPct(it.pct) : "—") + "</text>" : "") + "</g>";
+    }).join("");
+    return '<div class="panel"><div class="tm-head"><h3>Mapa de la cartera</h3><div class="chips" role="group" aria-label="Variación de">' + TM_RANGES.map(function (r) { return '<button type="button" class="chip" data-act="tm-range" data-v="' + r[0] + '" aria-pressed="' + (rk === r[0]) + '">' + r[1] + "</button>"; }).join("") + "</div></div>" +
+      '<svg class="treemap" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Mapa de la cartera: tamaño según el peso de cada activo, color según la variación del precio">' + g + "</svg>" +
+      '<p class="note" style="margin:8px 0 0">Tamaño: peso en la cartera. Color: variación del precio en dólar MEP desde el ' + fDate(refs[rk]) + ' (verde sube, rojo baja; más intenso, más movimiento; gris sin dato). Tocá un activo para ver su ficha.</p></div>';
+  }
+  function vResumen() {
+    var c = S.calc, st = store.state;
+    var h = ph("Cartera", "Cómo está compuesta tu cartera hoy, en dólar MEP.");
+    if (!c.positions.length) return h + '<div class="empty"><h2>Sin posiciones todavía</h2><p>Cuando cargues tus operaciones y haya precios, acá vas a ver la composición de tu cartera.</p></div>';
+    var pos = c.positions.filter(function (p) { return p.valueUSD > 0; }).sort(function (a, b) { return b.valueUSD - a.valueUSD; }), total = pos.reduce(function (t, p) { return t + p.valueUSD; }, 0);
+    // dona: por bloque del IPS; al lado, las mayores posiciones
+    var bl = groupBy(pos.map(function (p) { var a = p.asset || st.assets[p.assetId] || {}; return { valueUSD: p.valueUSD, a: a }; }), function (x) { var b = E.ipsBlockOf(x.a); return !b ? null : b === E.EM_BLOCK ? (E.emSubOf(x.a) === E.EM_SUB_AR ? "Acciones EM-Argentina" : "Acciones EM global") : b === "Oro / activos reales" ? "Oro" : b.replace("Acciones-", "Acciones "); });
+    var slices = bl.map(function (x, i) { return { label: x.label, v: x.v, color: x.label === "Sin clasificar" ? "var(--ink4)" : CAT_COLORS[i % CAT_COLORS.length] }; });
+    var top = pos.slice(0, 10), tmax = top[0].valueUSD;
+    h += '<div class="rs-top"><div class="panel donutbox"><h3>Composición</h3><div class="dn-wrap">' + donutSvg(slices, total) + '<ul class="dn-leg">' + slices.map(function (s) { return '<li><i style="background:' + s.color + '"></i><span>' + esc(s.label) + '</span><b class="num">' + fPct(s.v / total, 1).replace("+", "") + "</b></li>"; }).join("") + "</ul></div>" +
+      '<h3 style="margin-top:16px">Mayores posiciones</h3><ul class="hbl">' + top.map(function (p) { return '<li><button type="button" class="hl linkish tk" data-act="open-asset" data-id="' + esc(p.assetId) + '">' + esc(p.assetId) + '</button><span class="ht"><i style="width:' + (p.valueUSD / tmax * 100).toFixed(1) + '%"></i></span><span class="num hv">' + fPct(p.valueUSD / total, 1).replace("+", "") + "</span></li>"; }).join("") + '</ul><p class="note" style="margin:8px 0 0">Las ' + top.length + " mayores suman " + fPct(top.reduce(function (t, p) { return t + p.valueUSD; }, 0) / total, 0).replace("+", "") + " de la cartera (" + pos.length + " activos).</p></div>";
+    // resultado por activo
+    var res = pos.map(function (p) { var s = c.byAsset[p.assetId] || {}; return { id: p.assetId, v: isNum(s.totalUSD) ? s.totalUSD : p.unrealizedUSD }; }).filter(function (x) { return isNum(x.v); }).sort(function (a, b) { return b.v - a.v; });
+    var list = res.length > 12 ? res.slice(0, 6).concat(res.slice(-6)) : res, mx = list.reduce(function (m, x) { return Math.max(m, Math.abs(x.v)); }, 0) || 1;
+    h += '<div class="panel"><h3>Quién ganó y quién perdió</h3><p class="dim" style="margin:-4px 0 8px;font-size:13px">Resultado total en US$ desde que lo tenés (precio, ventas, dividendos y rentas, neto de comisiones)' + (res.length > 12 ? "; los 6 mejores y los 6 peores" : "") + ".</p>" +
+      list.map(function (x) { var w = Math.abs(x.v) / mx * 50; return '<div class="cbar"><span class="tk" style="font-size:13.5px">' + esc(x.id) + '</span><span class="track"><i class="' + (x.v >= 0 ? "pos" : "neg") + '" style="width:' + w.toFixed(1) + "%;" + (x.v >= 0 ? "left:50%" : "right:50%") + '"></i></span><span class="num ' + cls(x.v) + '" style="text-align:right">' + fUSD(x.v, { sign: true, dec: 0 }) + "</span></div>"; }).join("") + "</div></div>";
+    // barras por región, sector y tipo
+    var assetOf = function (p) { return p.asset || st.assets[p.assetId] || {}; };
+    var byReg = groupBy(pos, function (p) { return assetOf(p).geo; }), bySec = groupBy(pos, function (p) { return assetOf(p).sector; }), byType = groupBy(pos, function (p) { return TYPE_LABEL[assetOf(p).type]; });
+    var unc = byReg.concat(bySec).some(function (r) { return r.label === "Sin clasificar"; });
+    h += '<div class="rs-bars">' + hbars("Por región", byReg, null, total) + hbars("Por tema o sector", bySec, null, total) + hbars("Por tipo de activo", byType, null, total) + "</div>";
+    if (unc) h += '<p class="note">Hay activos sin región o sector: se completan en <button type="button" class="linkish" data-nav="activos">Cartera › Activos</button> (Clasificación).</p>';
+    h += treemapHtml();
+    // en esta pantalla los títulos de los paneles son el segundo nivel (debajo del h1)
+    return h.replace(/<h3( style="[^"]*")?>/g, function (m, st) { return '<h2 class="h3"' + (st || "") + ">"; }).replace(/<\/h3>/g, "</h2>");
+  }
+  /* ================= IPS: composición por bloque, categoría y perfil de riesgo ================= */
+  // Perfil de riesgo derivado de la categoría: Defensivo (bajo crecimiento, estables y bonos), Cobertura (oro), Oportunista (el resto de las acciones)
+  function riskProfile(h) {
+    var bl = E.ipsBlockOf(h);
+    if (bl === "Oro / activos reales") return "Cobertura (oro)";
+    if (bl === "Bonos" || bl === "Cash") return "Defensivo";
+    if (h.lynch === "Bajo crecimiento" || h.lynch === "Estables") return "Defensivo";
+    if (h.lynch) return "Oportunista";
+    return "Sin clasificar";
+  }
+  function ipsCompo(r) {
+    var hs = ipsHoldings().filter(function (h) { return isNum(h.valueUSD) && h.valueUSD > 0; }), tot = r.totalUSD;
+    var blockLabel = function (h) { var b = E.ipsBlockOf(h); if (!b) return "Sin clasificar"; if (b === E.EM_BLOCK) return E.emSubOf(h) === E.EM_SUB_AR ? "EM-Argentina" : "EM global"; return b === "Oro / activos reales" ? "Oro" : b.replace("Acciones-", ""); };
+    var col = { "Defensivo": "var(--green)", "Cobertura (oro)": "var(--amber)", "Oportunista": "var(--violet)" };
+    var prof = groupBy(hs, riskProfile).map(function (x) { x.color = col[x.label]; return x; });
+    return '<div class="sec-title"><h2>Composición</h2><small>sobre la cartera total</small></div><div class="rs-bars">' +
+      hbars("Por bloque", groupBy(hs, blockLabel), null, tot) +
+      hbars("Por categoría Lynch", groupBy(hs, function (h) { var b = E.ipsBlockOf(h); return b === "Bonos" ? "Bonos" : b === "Oro / activos reales" ? "Oro" : h.lynch; }), null, tot) +
+      hbars("Por perfil de riesgo", prof, "Defensivo = bajo crecimiento, estables y bonos. Cobertura = oro. Oportunista = alto crecimiento, cíclicas, recuperables y activo oculto.", tot) + "</div>";
+  }
+
+  /* ================= ACTIVOS › CLASIFICACIÓN (categoría, bloque, región, sector) ================= */
+  var CLS_FIELDS = [["lynch", "Categoría"], ["block", "Bloque"], ["geo", "Región"], ["sector", "Sector"]];
+  function clsOptions(f) { return f === "lynch" ? LYNCH : f === "block" ? BLOQUES : f === "geo" ? REGIONES : SECTORES; }
+  function clsPanel() {
+    var st = store.state, c = S.calc, u = S.ui, dr = u.clsDraft || (u.clsDraft = {});
+    var held = {}; c.positions.forEach(function (p) { held[p.assetId] = p; });
+    var ids = Object.keys(st.assets).filter(function (k) { return !st.assets[k].mergeInto && (held[k] || u.clsAll); }).sort(function (a, b) { return ((held[b] || {}).valueUSD || 0) - ((held[a] || {}).valueUSD || 0) || (a < b ? -1 : 1); });
+    var val = function (id, f) { return dr[id] && dr[id][f] !== undefined ? dr[id][f] : E.normBlock((st.assets[id] || {})[f]) || ""; };
+    var nDirty = Object.keys(dr).length, nMissing = ids.filter(function (id) { var a = st.assets[id], b = E.ipsBlockOf(Object.assign({}, a, { block: val(id, "block") })); return !b || (/^Acciones-/.test(b) && !val(id, "lynch")) || !val(id, "geo") || !val(id, "sector"); }).length;
+    var h = '<details class="panel clsp"' + (u.clsOpen || nMissing || nDirty ? " open" : "") + '><summary><h2 class="lg-h">Clasificación para el IPS y los gráficos</h2><span class="dim">' + (nMissing ? nMissing + " activo" + (nMissing > 1 ? "s" : "") + " con datos sin completar" : "Todo clasificado") + "</span></summary>" +
+      '<p class="dim" style="margin:6px 0 10px;font-size:13.5px">Categoría Lynch y bloque cuentan para los techos del IPS; región y sector, para los gráficos de Cartera. En el bloque <b>Acciones-EM</b>, los activos con región <b>Argentina</b> se muestran como EM-Argentina y el resto como EM global (ex Argentina); los techos del IPS son los mismos para todo EM. Bonos y oro no llevan categoría.</p>' +
+      '<div class="cls-tools"><label class="btn sec small" for="cls-file">Importar desde Excel</label><input type="file" id="cls-file" accept=".xlsx,.xls,.csv" class="vh">' +
+      '<label class="chk"><input type="checkbox" id="cls-all"' + (u.clsAll ? " checked" : "") + "> Mostrar también los que ya no tenés</label>" +
+      (nDirty ? '<span class="pill warn">' + nDirty + " con cambios sin guardar</span><button type=\"button\" class=\"btn small\" data-act=\"cls-save\"" + (S.busy ? " disabled" : "") + '>Guardar cambios</button><button type="button" class="btn ghost small" data-act="cls-discard">Descartar</button>' : "") + "</div>" +
+      (u.clsMsg ? '<p class="alert ' + (u.clsMsg.err ? "warn" : "ok") + '" style="margin:8px 0" role="status">' + esc(u.clsMsg.txt) + "</p>" : "");
+    var sel = function (id, f) { var v = val(id, f), opts = clsOptions(f).slice(); if (v && opts.indexOf(v) < 0) opts.push(v); return '<select data-cls="' + esc(id) + '" data-f="' + f + '" aria-label="' + CLS_FIELDS.filter(function (x) { return x[0] === f; })[0][1] + " de " + esc(id) + '"' + (dr[id] && dr[id][f] !== undefined ? ' class="chg"' : "") + '><option value="">—</option>' + opts.map(function (o) { return '<option value="' + esc(o) + '"' + (o === v ? " selected" : "") + ">" + esc(o) + "</option>"; }).join("") + "</select>"; };
+    h += '<div class="tw" tabindex="0" role="region" aria-label="Clasificación de activos"><table class="wide clstable"><thead><tr><th class="l" scope="col">Activo</th><th scope="col">Peso</th>' + CLS_FIELDS.map(function (x) { return '<th class="l" scope="col">' + x[1] + "</th>"; }).join("") + "</tr></thead><tbody>" +
+      ids.map(function (id) { var p = held[id], kids = E.mergedGroup(st.assets, id).filter(function (k) { return k !== id; }); return '<tr><td class="l"><span class="tk">' + esc(id) + '</span><span class="sub">' + esc((st.assets[id].name || "") + (kids.length ? " · incluye " + kids.join(", ") : "")) + '</span></td><td class="num">' + (p && isNum(p.weight) ? fPct(p.weight, 1).replace("+", "") : '<span class="dim">—</span>') + "</td>" + CLS_FIELDS.map(function (x) { return '<td class="l">' + sel(id, x[0]) + "</td>"; }).join("") + "</tr>"; }).join("") + "</tbody></table></div>";
+    return h + "</details>";
+  }
+  function clsSave() {
+    var st = store.state, dr = S.ui.clsDraft || {}, ids = Object.keys(dr), p = Promise.resolve(), n = 0;
+    S.busy = true; render();
+    ids.forEach(function (id) {
+      var a = st.assets[id]; if (!a) return;
+      var upd = Object.assign({}, a, { id: id });
+      Object.keys(dr[id]).forEach(function (f) { upd[f] = dr[id][f] || undefined; });
+      if (upd.block) upd.block = E.normBlock(upd.block);
+      p = p.then(function () { return store.saveAsset(upd); }).then(function () { n++; });
+    });
+    p.then(function () { S.busy = false; S.ui.clsDraft = {}; S.ui.clsMsg = { txt: n + " activo" + (n !== 1 ? "s" : "") + " guardado" + (n !== 1 ? "s" : "") + "." }; toast("Clasificación guardada"); render(); })
+      .catch(function (e) { S.busy = false; toast("No se pudo guardar: " + errMsg(e), true); render(); });
+  }
+  // Excel de clasificación: columnas Ticker y, si están, Bloque final/Bloque, Categoría final/Categoría, Región, Sector
+  var CLS_BLOCK_MAP = { "desarrolladas": "Acciones-Desarrolladas", "acciones-desarrolladas": "Acciones-Desarrolladas", "em-argentina": "Acciones-EM", "em global (ex argentina)": "Acciones-EM", "em global": "Acciones-EM", "acciones-em": "Acciones-EM", "acciones-em-argentina": "Acciones-EM", "em": "Acciones-EM", "bonos": "Bonos", "oro": "Oro / activos reales", "oro / activos reales": "Oro / activos reales", "cash": "Cash" };
+  function clsFromRows(rows) {
+    var st = store.state, low = function (s) { return String(s == null ? "" : s).trim().toLowerCase(); };
+    var hi = -1; for (var i = 0; i < Math.min(rows.length, 15); i++) { if ((rows[i] || []).some(function (c) { return low(c) === "ticker"; })) { hi = i; break; } }
+    if (hi < 0) return { err: "No encontré una columna “Ticker” en el archivo." };
+    var hd = rows[hi].map(low), col = function (names) { for (var j = 0; j < names.length; j++) { var k = hd.indexOf(names[j]); if (k >= 0) return k; } return -1; };
+    var cT = hd.indexOf("ticker"), cB = col(["bloque final", "bloque"]), cC = col(["categoría final", "categoria final", "categoría", "categoria", "categoría lynch"]), cR = col(["región", "region"]), cS = col(["sector", "tema o sector"]);
+    var dr = {}, unknown = [], n = 0;
+    rows.slice(hi + 1).forEach(function (r) {
+      var t = String(r[cT] == null ? "" : r[cT]).trim().toUpperCase(); if (!t || t === "TOTAL") return;
+      var id = st.assets[t] ? t : null; if (!id) { if (/^[A-Z0-9.]{1,10}$/.test(t)) unknown.push(t); return; }
+      id = E.canonId(st.assets, id);
+      var a = st.assets[id], ch = {}, bRaw = cB >= 0 ? low(r[cB]) : "", cat = cC >= 0 ? String(r[cC] == null ? "" : r[cC]).trim() : "";
+      if (cat === "Oro") bRaw = "oro"; if (cat === "Bonos") bRaw = "bonos";
+      var block = CLS_BLOCK_MAP[bRaw] || (bRaw === "—" || bRaw === "-" ? (cat === "Oro" ? "Oro / activos reales" : cat === "Bonos" ? "Bonos" : "") : "");
+      var lynch = LYNCH.indexOf(cat) >= 0 ? cat : "";
+      if (block === "Bonos" || block === "Oro / activos reales") lynch = "";
+      var geo = cR >= 0 ? String(r[cR] == null ? "" : r[cR]).trim() : "";
+      if (!geo && bRaw === "em-argentina") geo = "Argentina";
+      var sector = cS >= 0 ? String(r[cS] == null ? "" : r[cS]).trim() : "";
+      var put = function (f, v) { if (v && v !== (f === "block" ? E.normBlock(a[f]) : a[f])) ch[f] = v; };
+      put("block", block); if (block) { if ((a.lynch || "") !== lynch && (lynch || block === "Bonos" || block === "Oro / activos reales")) ch.lynch = lynch; } else put("lynch", lynch);
+      put("geo", geo); put("sector", sector);
+      if (Object.keys(ch).length) { dr[id] = Object.assign(dr[id] || {}, ch); n++; }
+    });
+    return { draft: dr, n: n, unknown: unknown };
+  }
+  function clsImport(file) {
+    if (!file) return;
+    if (typeof XLSX === "undefined") { toast("No se pudo cargar el lector de Excel. Recargá la página.", true); return; }
+    var rd = new FileReader();
+    rd.onload = function () {
+      try {
+        var wb = XLSX.read(new Uint8Array(rd.result), { type: "array" }), name = wb.SheetNames.indexOf("Clasificación") >= 0 ? "Clasificación" : wb.SheetNames[0];
+        var rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: false, defval: "" }), r = clsFromRows(rows);
+        if (r.err) { S.ui.clsMsg = { txt: r.err, err: true }; render(); return; }
+        S.ui.clsDraft = Object.assign(S.ui.clsDraft || {}, r.draft); S.ui.clsOpen = true;
+        S.ui.clsMsg = { txt: (r.n ? r.n + " activo" + (r.n > 1 ? "s" : "") + " con cambios desde el Excel: revisalos (quedan marcados) y tocá “Guardar cambios”." : "El Excel no trae cambios respecto de lo que ya está guardado.") + (r.unknown.length ? " No están en tu catálogo: " + r.unknown.join(", ") + "." : ""), err: !r.n };
+        render();
+      } catch (e) { S.ui.clsMsg = { txt: "No se pudo leer el archivo: " + errMsg(e), err: true }; render(); }
+    };
+    rd.readAsArrayBuffer(file);
+  }
+
   /* ================= FICHA DE ACTIVO ================= */
   function openAsset(id) { S.ui.assetId = id; setView("activo"); }
   function isBond(a) { return a && ["bono", "on", "letra"].indexOf(a.type) >= 0; }
@@ -1396,7 +1748,7 @@
       '<button type="button" class="btn sec" data-act="new-op-asset" data-id="' + esc(id) + '" data-type="buy">Comprar</button>' +
       '<button type="button" class="btn ghost" data-act="edit-asset" data-id="' + esc(id) + '">Editar activo</button>';
     var h = '<p style="margin:0 0 6px"><button type="button" class="btn ghost small" data-act="back">← Volver</button></p>';
-    h += ph(esc(id) + " " + typeTag(a), esc(a.name || "") + (a.lynch ? " · " + esc(a.lynch) : "") + (a.block ? " · " + esc(a.block) : ""), acts);
+    h += ph(esc(id) + " " + typeTag(a), esc(a.name || "") + (a.lynch ? " · " + esc(a.lynch) : "") + (a.block ? " · " + esc(E.normBlock(a.block) === E.EM_BLOCK ? E.emSubOf(a) : a.block) : "") + (a.geo ? " · " + esc(a.geo) : "") + (a.sector ? " · " + esc(a.sector) : ""), acts);
     if (!s) return h + '<div class="empty"><h2>Sin operaciones todavía</h2><p>Cargá una compra o un saldo inicial de ' + esc(id) + ".</p></div>";
     var pct = s.investedUSD > 0 ? s.totalUSD / s.investedUSD : null;
     h += '<div class="ribbon">' +
@@ -1414,7 +1766,7 @@
         var u = E.toUSD(o.price / E.mergeFactor(st.assets, o.assetId), o.currency, { mep: o.fxMep, ccl: o.fxCcl }); return u === null ? null : { date: o.date, v: u, sell: o.type === "sell" };
       }).filter(Boolean);
       h += '<div class="sec-title"><h2>Precio en dólar MEP</h2><small>' + pts.length + " cierres guardados</small></div>" +
-        '<div class="chartbox"><div class="legend"><span><i style="background:var(--line-port)"></i>Precio por ' + (isBond(a) ? "100 nominales" : "unidad") + ' · <b>' + fUSD(pts[pts.length - 1].v, { dec: 4 }) + "</b></span>" + (marks.length ? '<span><i style="background:var(--up);height:8px;width:8px;border-radius:50%"></i>Compra</span><span><i style="background:var(--dn);height:8px;width:8px;border-radius:50%"></i>Venta</span>' : "") + "</div>" + priceChartSvg(pts, marks) + "</div>";
+        '<div class="chartbox"><div class="legend"><span><i style="background:var(--line-port)"></i>Precio por ' + (isBond(a) ? "100 nominales" : "unidad") + ' · <b>' + fUSD(pts[pts.length - 1].v, { dec: 4 }) + "</b></span>" + (marks.length ? '<span><i style="background:var(--up);height:8px;width:8px;border-radius:50%"></i>Compra</span><span><i style="background:var(--dn);height:8px;width:8px;border-radius:50%"></i>Venta</span>' : "") + "</div>" + assetChart(id, pts, marks) + "</div>";
     }
     // por broker
     if (held) {
@@ -1434,20 +1786,16 @@
     return h;
   }
 
-  function priceChartSvg(pts, marks) {
-    var W = 760, H = 220, L = 70, R = 14, T = 12, B = 28;
-    var vals = pts.map(function (p) { return p.v; }).concat(marks.map(function (m) { return m.v; }));
-    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals), pad = (hi - lo) * 0.1 || hi * 0.05 || 1; lo -= pad; hi += pad;
-    var d0 = pts[0].date, d1 = pts[pts.length - 1].date, span = Math.max(1, E.daysBetween(d0, d1));
-    var x = function (d) { return L + (W - L - R) * Math.max(0, Math.min(1, E.daysBetween(d0, d) / span)); };
-    var y = function (v) { return T + (H - T - B) * (1 - (v - lo) / (hi - lo)); };
-    var g = "", dec = hi < 10 ? 2 : 0;
-    for (var i = 0; i <= 3; i++) { var v = lo + (hi - lo) * i / 3, yy = y(v).toFixed(1); g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + yy + '" y2="' + yy + '" stroke="var(--rule)"/><text x="' + (L - 8) + '" y="' + (+yy + 4) + '" text-anchor="end" font-size="11" fill="var(--ink3)" font-family="var(--f-body)">' + nf(v, dec) + "</text>"; }
-    var path = pts.map(function (p, i) { return (i ? "L" : "M") + x(p.date).toFixed(1) + "," + y(p.v).toFixed(1); }).join(" ");
-    var dots = pts.map(function (p) { return '<circle cx="' + x(p.date).toFixed(1) + '" cy="' + y(p.v).toFixed(1) + '" r="2.4" fill="var(--line-port)"><title>' + fDate(p.date) + ": " + fUSD(p.v, { dec: 4 }) + "</title></circle>"; }).join("");
-    var mk = marks.map(function (m) { var cx = x(m.date).toFixed(1), cy = y(m.v).toFixed(1); return '<circle cx="' + cx + '" cy="' + cy + '" r="5.5" fill="' + (m.sell ? "var(--dn)" : "var(--up)") + '" stroke="var(--surface)" stroke-width="2"><title>' + (m.sell ? "Venta" : "Compra") + " " + fDate(m.date) + ": " + fUSD(m.v, { dec: 4 }) + "</title></circle>"; }).join("");
-    return '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Precio en dólar MEP">' + g + '<path d="' + path + '" fill="none" stroke="var(--line-port)" stroke-width="2"/>' + dots + mk +
-      '<text x="' + L + '" y="' + (H - 7) + '" font-size="11" fill="var(--ink3)" font-family="var(--f-body)">' + fDate(d0) + '</text><text x="' + (W - R) + '" y="' + (H - 7) + '" text-anchor="end" font-size="11" fill="var(--ink3)" font-family="var(--f-body)">' + fDate(d1) + "</text></svg>";
+  function assetChart(id, pts, marks) {
+    var ar = S.ui.assetRange && S.ui.assetRange.id === id ? S.ui.assetRange : null;
+    var view = ar ? pts.filter(function (p) { return p.date >= ar.from && p.date <= ar.to; }) : pts;
+    if (view.length < 2) view = pts;
+    var mk = marks.filter(function (m) { return m.date >= view[0].date && m.date <= view[view.length - 1].date; });
+    var dec = view[view.length - 1].v < 10 ? 2 : 0;
+    return (ar ? '<p style="margin:0 0 6px 6px"><button type="button" class="btn ghost small" data-act="asset-range-all">Ver toda la historia</button></p>' : "") +
+      tChart({ id: "asset", pts: view, h: 240, series: [{ k: "v", label: "Precio", color: "var(--line-port)", width: 2 }], dots: view.length <= 90, marks: mk, aria: "Precio en dólar MEP",
+        fmtY: function (v) { return nf(v, dec); }, fmtTip: function (v) { return fUSD(v, { dec: 4 }); },
+        full: pts.length > 20 ? pts : null, from: view[0].date, to: view[view.length - 1].date, brush: true, onRange: function (f, t) { S.ui.assetRange = { id: id, from: f, to: t }; render(); } });
   }
 
   function opListHtml(list) {
@@ -2343,7 +2691,7 @@
         kpi("S&amp;P 500", fPct(stt.spy), cls(stt.spy), isNum(dS) ? (dS >= 0 ? "Le ganaste por " : "Te ganó por ") + fPct(Math.abs(dS)).replace("+", "").replace("%", " p.p.") : "", "amber") +
         kpi("Benchmark IPS", fPct(stt.ips), cls(stt.ips), "55% ACWI · 35% AGG · 10% oro", "violet") + "</div>";
       var pts = evoSeries().points.filter(function (p) { return p.date >= E.addDays(from, -1) && p.date <= to; });
-      if (pts.length >= 3) h += '<div class="chartbox evo-box"><div class="legend"><span><i style="background:var(--line-port)"></i>Tu cartera</span><span><i class="dash" style="border-color:var(--line-spy)"></i>S&amp;P 500, misma plata</span><span><i class="dot" style="border-color:var(--line-ips)"></i>Benchmark IPS, misma plata</span><span><i class="dash" style="border-color:var(--line-inv)"></i>Plata puesta</span></div>' + evoChart(pts, null, 240) + '<div class="evo-tip" id="evo-tip" hidden></div></div>';
+      if (pts.length >= 3) h += '<div class="chartbox evo-box"><div class="legend"><span><i style="background:var(--line-port)"></i>Tu cartera</span><span><i class="dash" style="border-color:var(--line-spy)"></i>S&amp;P 500, misma plata</span><span><i class="dot" style="border-color:var(--line-ips)"></i>Benchmark IPS, misma plata</span><span><i class="dash" style="border-color:var(--line-inv)"></i>Plata puesta</span></div>' + evoTChart("rep", pts, null, 240, evoSeries().points, false) + "</div>";
     } else h += '<p class="dim">Faltan precios del período para calcular el rendimiento.</p>';
     h += "</section>";
     // 2. lo más importante
@@ -2676,7 +3024,7 @@
     var over = (store.state.settings && store.state.settings.ipsMax) || {};
     return E.IPS_CEILINGS.map(function (c) { return Object.assign({}, c, isNum(over[c.key]) && Math.abs(over[c.key] - c.max) > 1e-9 ? { max: over[c.key], edited: true } : {}); });
   }
-  function ipsHoldings() { return S.calc.positions.map(function (p) { var a = p.asset || {}; return { id: p.assetId, valueUSD: p.valueUSD, costUSD: p.costUSD, lynch: a.lynch || "", block: a.block || "", type: a.type || "" }; }); }
+  function ipsHoldings() { return S.calc.positions.map(function (p) { var a = p.asset || {}; return { id: p.assetId, valueUSD: p.valueUSD, costUSD: p.costUSD, lynch: a.lynch || "", block: a.block || "", type: a.type || "", geo: a.geo || "" }; }); }
   function ipsNow() { return E.ipsCheck(ipsHoldings(), S.calc.totals.cashUSD, ipsCeilings()); }
   var IPS_ST = { ok: ["ok", "Dentro"], cerca: ["warn", "Cerca del techo"], excedido: ["err", "Excedido"] };
   function ipsBar(w, max) {
@@ -2694,17 +3042,17 @@
       kpi("Sin clasificar", String(r.unclassified.length + r.unpriced.length), r.unclassified.length + r.unpriced.length ? "dn" : "", (r.unclassified.length ? r.unclassified.length + " sin categoría o bloque" : "Todo clasificado") + (r.unpriced.length ? " · " + r.unpriced.length + " sin precio" : ""), "violet") + "</div>";
     if (u.ipsEdit) h += ipsEditForm();
     // celular: tarjetas (la tabla se oculta por CSS)
-    h += '<ul class="ipscards">' + r.rows.map(function (x) { var s = IPS_ST[x.status], open = u.ipsOpen === x.key; return '<li data-act="ips-open" data-id="' + x.key + '"><div class="top"><button type="button" class="rowbtn" data-act="ips-open" data-id="' + x.key + '" aria-expanded="' + open + '"><b>' + esc(x.label) + '</b></button><span class="pill ' + s[0] + '">' + s[1] + "</span></div>" + ipsBar(x.weight, x.max) + '<div class="meta"><span>Actual <b>' + fPct(x.weight, 1).replace("+", "") + "</b></span><span>Techo " + fPct(x.max, 0).replace("+", "") + '</span><span class="' + (x.roomUSD < 0 ? "dn" : "") + '">Margen ' + (x.roomUSD < 0 ? "−" + fUSD(-x.roomUSD, { dec: 0 }) : fUSD(x.roomUSD, { dec: 0 })) + "</span></div>" + (open && x.assets.length ? '<div class="meta">' + x.assets.map(function (a) { return esc(a.id) + " " + fPct(a.weight, 1).replace("+", ""); }).join(" · ") + "</div>" : "") + "</li>"; }).join("") + "</ul>";
+    h += '<ul class="ipscards">' + r.rows.map(function (x) { var s = IPS_ST[x.status], open = u.ipsOpen === x.key; return '<li data-act="ips-open" data-id="' + x.key + '"><div class="top"><button type="button" class="rowbtn" data-act="ips-open" data-id="' + x.key + '" aria-expanded="' + open + '"><b>' + esc(x.label) + '</b></button><span class="pill ' + s[0] + '">' + s[1] + "</span></div>" + ipsBar(x.weight, x.max) + '<div class="meta"><span>Actual <b>' + fPct(x.weight, 1).replace("+", "") + "</b></span><span>Techo " + fPct(x.max, 0).replace("+", "") + "</span>" + (x.sub && x.weight > 0 ? "<span>Argentina " + fPct(x.sub[E.EM_SUB_AR], 1).replace("+", "") + " · EM global " + fPct(x.sub[E.EM_SUB_GL], 1).replace("+", "") + "</span>" : "") + '<span class="' + (x.roomUSD < 0 ? "dn" : "") + '">Margen ' + (x.roomUSD < 0 ? "−" + fUSD(-x.roomUSD, { dec: 0 }) : fUSD(x.roomUSD, { dec: 0 })) + "</span></div>" + (open && x.assets.length ? '<div class="meta">' + x.assets.map(function (a) { return esc(a.id) + " " + fPct(a.weight, 1).replace("+", ""); }).join(" · ") + "</div>" : "") + "</li>"; }).join("") + "</ul>";
     h += '<div class="tw ipswide" tabindex="0"><table class="wide ipstable"><thead><tr><th class="l" scope="col">Categoría</th><th class="l" scope="col">Peso vs. techo</th><th scope="col">Actual</th><th scope="col">Techo</th><th scope="col">Margen</th><th class="l" scope="col">Estado</th></tr></thead><tbody>' +
       r.rows.map(function (x) {
         var s = IPS_ST[x.status], open = u.ipsOpen === x.key;
-        return '<tr class="row" data-act="ips-open" data-id="' + x.key + '"><td class="l"><button type="button" class="rowbtn" data-act="ips-open" data-id="' + x.key + '" aria-expanded="' + open + '"><b>' + esc(x.label) + "</b></button>" + (x.assets.length ? '<span class="sub">' + x.assets.length + " activo" + (x.assets.length > 1 ? "s" : "") + "</span>" : "") + '</td><td class="l" style="min-width:150px">' + ipsBar(x.weight, x.max) + '</td><td class="num">' + fPct(x.weight, 1).replace("+", "") + '</td><td class="num">' + fPct(x.max, 0).replace("+", "") + (ipsCeilings().filter(function (cc) { return cc.key === x.key && cc.edited; }).length ? ' <span class="dim" title="Editado por vos">✎</span>' : "") + '</td><td class="num ' + (x.roomUSD < 0 ? "dn" : "") + '">' + (x.roomUSD < 0 ? "−" + fUSD(-x.roomUSD, { dec: 0 }) : fUSD(x.roomUSD, { dec: 0 })) + '</td><td class="l"><span class="pill ' + s[0] + '">' + s[1] + "</span></td></tr>" +
+        return '<tr class="row" data-act="ips-open" data-id="' + x.key + '"><td class="l"><button type="button" class="rowbtn" data-act="ips-open" data-id="' + x.key + '" aria-expanded="' + open + '"><b>' + esc(x.label) + "</b></button>" + (x.assets.length ? '<span class="sub">' + x.assets.length + " activo" + (x.assets.length > 1 ? "s" : "") + "</span>" + (x.sub && x.weight > 0 ? '<span class="sub" style="white-space:normal">Argentina ' + fPct(x.sub[E.EM_SUB_AR], 1).replace("+", "") + " · EM global " + fPct(x.sub[E.EM_SUB_GL], 1).replace("+", "") + "</span>" : "") : "") + '</td><td class="l" style="min-width:150px">' + ipsBar(x.weight, x.max) + '</td><td class="num">' + fPct(x.weight, 1).replace("+", "") + '</td><td class="num">' + fPct(x.max, 0).replace("+", "") + (ipsCeilings().filter(function (cc) { return cc.key === x.key && cc.edited; }).length ? ' <span class="dim" title="Editado por vos">✎</span>' : "") + '</td><td class="num ' + (x.roomUSD < 0 ? "dn" : "") + '">' + (x.roomUSD < 0 ? "−" + fUSD(-x.roomUSD, { dec: 0 }) : fUSD(x.roomUSD, { dec: 0 })) + '</td><td class="l"><span class="pill ' + s[0] + '">' + s[1] + "</span></td></tr>" +
           (open ? '<tr class="detail"><td colspan="6">' + (x.assets.length || x.block === "Cash" ? (x.block === "Cash" ? '<p class="dim" style="margin:0 0 6px">Efectivo en los brokers: ' + fUSD(r.cashUSD, { dec: 0 }) + "</p>" : "") + '<ul class="ipsassets">' + x.assets.map(function (a) { return '<li><button type="button" class="tk linkish" data-act="open-asset" data-id="' + esc(a.id) + '">' + esc(a.id) + "</button><span>" + fUSD(a.valueUSD, { dec: 0 }) + "</span><span class=\"dim\">" + fPct(a.weight, 1).replace("+", "") + "</span></li>"; }).join("") + "</ul>" : '<p class="dim" style="margin:0">No tenés activos en esta categoría.</p>') + "</td></tr>" : "");
       }).join("") + "</tbody></table></div>";
     h += '<p class="note">Fuente de los techos: ' + esc(E.IPS_SOURCE) + ". No son bandas que reparten un 100%: pueden sumar más. Margen = cuánto podría crecer la categoría (en US$ de hoy) antes de tocar el techo.</p>";
     if (r.unclassified.length || r.noCeiling.length || r.unpriced.length) {
       h += '<div class="alerts">';
-      if (r.unclassified.length) h += '<div class="alert warn"><div><b>Sin clasificar: ' + esc(r.unclassified.join(", ")) + "</b><p>Completá la categoría Lynch y el bloque (Nivel 1) en Activos para que cuenten contra un techo.</p></div><button type=\"button\" class=\"btn small\" data-nav=\"activos\">Ir a Activos</button></div>";
+      if (r.unclassified.length) h += '<div class="alert warn"><div><b>Sin clasificar: ' + esc(r.unclassified.join(", ")) + "</b><p>Completá la categoría Lynch y el bloque (Nivel 1) en Cartera › Activos › Clasificación (también se puede importar desde Excel) para que cuenten contra un techo.</p></div><button type=\"button\" class=\"btn small\" data-nav=\"activos\">Ir a Clasificación</button></div>";
       if (r.noCeiling.length) h += '<div class="alert"><div><b>Sin techo en el IPS: ' + esc(r.noCeiling.map(function (x) { return x.id + " (" + (x.lynch || "—") + " · " + x.block.replace("Acciones-", "") + ")"; }).join(", ")) + "</b><p>El IPS no define un máximo para esa combinación. Si corresponde otra categoría, corregila en Activos; si no, es una decisión del IPS (Momento A).</p></div></div>";
       if (r.unpriced.length) h += '<div class="alert"><div><b>Sin precio: ' + esc(r.unpriced.join(", ")) + "</b><p>No entran en el cálculo hasta que tengan precio.</p></div></div>";
       h += "</div>";
@@ -2716,6 +3064,7 @@
     h += '<div class="sec-title"><h2>Composición vs. benchmark</h2><small>el benchmark es la vara para medir el rendimiento, no un objetivo de asignación</small></div><div class="tw" tabindex="0"><table><thead><tr><th class="l" scope="col">Bloque</th><th scope="col">Tu cartera</th><th scope="col">Benchmark IPS</th></tr></thead><tbody>' +
       comp.map(function (x) { return '<tr><td class="l">' + x[0] + '</td><td class="num">' + fPct(r.totalUSD > 0 ? x[1] / r.totalUSD : 0, 1).replace("+", "") + '</td><td class="num">' + (x[2] ? fPct(x[2], 0).replace("+", "") : "—") + "</td></tr>"; }).join("") + "</tbody></table></div>" +
       '<p class="note">Liquidez: el IPS prevé que ~15% de la cartera tenga horizonte de 2 a 3 años. BTC está fuera del alcance de la app.</p>';
+    h += ipsCompo(r);
     h += simulatorHtml(r);
     return h;
   }
@@ -3087,8 +3436,9 @@
       '<div class="field"><label for="as-ccy">Cotiza en</label><select id="as-ccy">' + opt([["ARS", "Pesos"], ["USD_MEP", "Dólar MEP"], ["USD_CABLE", "Dólar cable"]], a.priceCurrency) + "</select></div></div>" +
       (isCedear ? '<div class="row2"><div class="field"><label for="as-ratio">Ratio</label><input type="text" inputmode="decimal" class="numin" id="as-ratio" value="' + esc(a.ratio == null ? "" : a.ratio) + '" placeholder="24"><span class="hint">CEDEARs por cada acción en EE.UU. (ej. 24 = 24:1)</span></div>' + txt("as-under", "Subyacente en EE.UU.", a.underlying, ' placeholder="' + esc(a.id || "NVDA") + '" style="text-transform:uppercase"') + "</div>" : "") +
       (["bono", "on", "letra"].indexOf(a.type) >= 0 ? '<p class="dim" style="margin:0;font-size:13.5px">Los ' + esc(TYPE_LABEL[a.type].toLowerCase()) + "s se cargan en valor nominal y su precio por cada 100 nominales.</p>" : "") +
-      '<div class="row2"><div class="field"><label for="as-lynch">Categoría Lynch</label><select id="as-lynch">' + opt(LYNCH, a.lynch, "Sin definir") + '</select></div><div class="field"><label for="as-block">Bloque (Nivel 1)</label><select id="as-block">' + opt(BLOQUES, a.block, "Sin definir") + "</select></div></div>" +
-      '<div class="row3">' + txt("as-sector", "Sector", a.sector) + txt("as-geo", "Geografía", a.geo) + '<div class="field"><label for="as-style">Estilo</label><select id="as-style">' + opt(["Value", "Growth", "Blend"], a.style, "—") + "</select></div></div>" +
+      '<div class="row2"><div class="field"><label for="as-lynch">Categoría Lynch</label><select id="as-lynch">' + opt(LYNCH, a.lynch, "Sin definir") + '</select></div><div class="field"><label for="as-block">Bloque (Nivel 1)</label><select id="as-block">' + opt(BLOQUES, E.normBlock(a.block), "Sin definir") + "</select></div></div>" +
+      '<div class="row3"><div class="field"><label for="as-geo">Región</label><select id="as-geo">' + opt(REGIONES.concat(a.geo && REGIONES.indexOf(a.geo) < 0 ? [a.geo] : []), a.geo, "Sin definir") + '</select></div><div class="field"><label for="as-sector">Tema o sector</label><select id="as-sector">' + opt(SECTORES.concat(a.sector && SECTORES.indexOf(a.sector) < 0 ? [a.sector] : []), a.sector, "Sin definir") + '</select></div><div class="field"><label for="as-style">Estilo</label><select id="as-style">' + opt(["Value", "Growth", "Blend"], a.style, "—") + "</select></div></div>" +
+      (E.normBlock(a.block) === E.EM_BLOCK ? '<p class="dim" style="margin:0;font-size:13.5px">Bloque emergente: con región Argentina se muestra como EM-Argentina; con cualquier otra, como EM global (ex Argentina). Los techos del IPS son los mismos para todo EM.</p>' : "") +
       mergeFields(a, f) +
       txt("as-note", "Nota", a.note) +
       (f.showErr && errs.length ? '<div class="formerr" role="alert">' + errs.map(esc).join("<br>") + "</div>" : "") +
@@ -3153,7 +3503,7 @@
   document.addEventListener("click", function (ev) {
     var t = ev.target.closest("[data-act],[data-nav]");
     if (!t) return;
-    if (t.hasAttribute("data-nav") && !t.hasAttribute("data-act")) { ev.preventDefault(); S.more = false; closeForm(); if (t.getAttribute("data-nav") === "diario") S.ui.thesisId = null; setView(t.getAttribute("data-nav")); return; }
+    if (t.hasAttribute("data-nav") && !t.hasAttribute("data-act")) { ev.preventDefault(); S.more = false; closeForm(); var nv = t.getAttribute("data-nav"); if (nv === "diario") S.ui.thesisId = null; if (GROUPS[nv] && t.closest(".nav,.tabbar")) nv = GROUPS[nv][0][0]; setView(nv); return; }
     var act = t.getAttribute("data-act"), id = t.getAttribute("data-id"), v = t.getAttribute("data-v");
     switch (act) {
       case "scrim": if (ev.target === t) closeForm(); return;
@@ -3289,7 +3639,13 @@
       case "v-sort": { var vk = t.getAttribute("data-k"); if (S.ui.v.mode !== "all") { S.ui.v.mode = "all"; } if (S.ui.v.sortKey === vk) S.ui.v.sortDir *= -1; else { S.ui.v.sortKey = vk; S.ui.v.sortDir = vk === "id" ? 1 : 1; } saveUi(); render(); return; }
       case "v-open": S.ui.v.open[id] = !S.ui.v.open[id]; render(); return;
       case "evo-all": S.ui.evoAll = !S.ui.evoAll; render(); return;
-      case "evo-range": S.ui.evo.range = v; saveUi(); render(); return;
+      case "evo-range": S.ui.evo = { range: v }; saveUi(); render(); return;
+      case "home-range": { var hu = homeUi(); hu.range = v; if (v !== "days") hu.days = ""; saveUi(); render(); if (v === "days") { var di = document.getElementById("home-days"); if (di) di.focus(); } return; }
+      case "home-mode": homeUi().mode = v; saveUi(); render(); return;
+      case "tm-range": S.ui.tmRange = v; saveUi(); render(); return;
+      case "asset-range-all": S.ui.assetRange = null; render(); return;
+      case "cls-save": clsSave(); return;
+      case "cls-discard": S.ui.clsDraft = {}; S.ui.clsMsg = null; render(); return;
     }
   });
 
@@ -3331,6 +3687,16 @@
       return;
     }
     if (t.id === "f-type") { S.ui.type = t.value; render(); }
+    if (t.hasAttribute && t.hasAttribute("data-cls")) {
+      var cid = t.getAttribute("data-cls"), cf = t.getAttribute("data-f"), cur = E.normBlock((store.state.assets[cid] || {})[cf]) || "", dr = S.ui.clsDraft || (S.ui.clsDraft = {});
+      dr[cid] = dr[cid] || {}; if (t.value === cur) delete dr[cid][cf]; else dr[cid][cf] = t.value;
+      if (!Object.keys(dr[cid]).length) delete dr[cid];
+      S.ui.clsOpen = true; S.ui.clsMsg = null; render();
+      var back = document.querySelector('select[data-cls="' + cid + '"][data-f="' + cf + '"]'); if (back) back.focus();
+      return;
+    }
+    if (t.id === "cls-file") { clsImport(t.files && t.files[0]); t.value = ""; return; }
+    if (t.id === "cls-all") { S.ui.clsAll = t.checked; S.ui.clsOpen = true; render(); return; }
     else if (t.id === "tax-year") { S.ui.taxYear = +t.value; render(); }
     else if (t.id === "sch-mode" || t.id === "sch-dow" || t.id === "sch-time") { var dd = S.ui.sched = Object.assign({}, schedDraft()); dd.mode = ($("#sch-mode") || {}).value || dd.mode; if ($("#sch-dow")) dd.dow = +$("#sch-dow").value; if ($("#sch-time")) dd.time = $("#sch-time").value; if (t.id === "sch-mode") render(); }
     else if (S.ui.simDraft && ["sim-kind", "sim-id", "sim-fund", "sim-lynch", "sim-block"].indexOf(t.id) >= 0) { var sd = S.ui.simDraft, k = { "sim-kind": "kind", "sim-id": "id", "sim-fund": "funding", "sim-lynch": "lynch", "sim-block": "block" }[t.id]; sd[k] = t.value; if (k === "kind") { sd.id = ""; } render(); }
@@ -3370,6 +3736,7 @@
   document.addEventListener("submit", function (ev) {
     ev.preventDefault();
     var f = ev.target;
+    if (f.getAttribute && f.getAttribute("data-form") === "home-days") { var nd = parseInt((document.getElementById("home-days") || {}).value, 10); if (!(nd >= 2 && nd <= 3650)) { toast("Elegí entre 2 y 3650 días.", true); return; } var hu = homeUi(); hu.range = "days"; hu.days = String(nd); saveUi(); render(); return; }
     if (f.id === "op-form") saveOp(false);
     else if (f.id === "asset-form") saveAsset();
     else if (f.id === "fx-form") saveFx();
@@ -3588,7 +3955,11 @@
       if (!db) { S.noDb = true; render(); return; }
       store.init(db);
     });
-    document.addEventListener("pointermove", evoHover);
+    document.addEventListener("pointermove", tcMove);
+    document.addEventListener("pointerdown", tcDown);
+    document.addEventListener("pointerup", tcUp);
+    document.addEventListener("pointercancel", tcUp);
+    document.addEventListener("keydown", tcKey);
     window.claude.use("downloads").then(function (d) { S.caps.downloads = d; if (S.view === "ajustes") render(); });
     window.claude.use("sample").then(function (sm) {
       AI.sample = sm; if (!sm) return;

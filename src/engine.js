@@ -987,7 +987,11 @@
   }
   /* ================= Etapa 6: IPS, simulador y reporte anual ================= */
   // Techos del IPS confirmado (Paso 5): independientes, sobre la cartera total; pueden sumar más de 100%.
-  var IPS_SOURCE = "IPS confirmado (31-ago-2026), Paso 5";
+  var IPS_SOURCE = "IPS confirmado (31-ago-2026, bloque emergente actualizado el 1-dic-2026), Paso 5";
+  // Bloque emergente único: los techos se miden sobre todo EM (Argentina + resto). Argentina y "EM global (ex Argentina)" son sub-bloques solo para ver.
+  var EM_BLOCK = "Acciones-EM", EM_SUB_AR = "EM-Argentina", EM_SUB_GL = "EM global (ex Argentina)";
+  function normBlock(b) { return b === "Acciones-EM-Argentina" ? EM_BLOCK : b; }
+  function emSubOf(a) { return a && (a.geo || a.region) === "Argentina" ? EM_SUB_AR : EM_SUB_GL; }
   var IPS_CEILINGS = [
     { key: "des-bajo", lynch: "Bajo crecimiento", block: "Acciones-Desarrolladas", max: 0.25 },
     { key: "des-estables", lynch: "Estables", block: "Acciones-Desarrolladas", max: 0.40 },
@@ -995,10 +999,10 @@
     { key: "des-ciclicas", lynch: "Cíclicas", block: "Acciones-Desarrolladas", max: 0.25 },
     { key: "des-recup", lynch: "Recuperables", block: "Acciones-Desarrolladas", max: 0.18 },
     { key: "des-oculto", lynch: "Activo oculto", block: "Acciones-Desarrolladas", max: 0.18 },
-    { key: "ar-ciclicas", lynch: "Cíclicas", block: "Acciones-EM-Argentina", max: 0.25 },
-    { key: "ar-recup", lynch: "Recuperables", block: "Acciones-EM-Argentina", max: 0.18 },
-    { key: "ar-oculto", lynch: "Activo oculto", block: "Acciones-EM-Argentina", max: 0.18 },
-    { key: "ar-alto", lynch: "Alto crecimiento", block: "Acciones-EM-Argentina", max: 0.18, note: "casos puntuales" },
+    { key: "ar-ciclicas", lynch: "Cíclicas", block: "Acciones-EM", max: 0.25 },
+    { key: "ar-recup", lynch: "Recuperables", block: "Acciones-EM", max: 0.18 },
+    { key: "ar-oculto", lynch: "Activo oculto", block: "Acciones-EM", max: 0.18 },
+    { key: "ar-alto", lynch: "Alto crecimiento", block: "Acciones-EM", max: 0.18, note: "casos puntuales" },
     { key: "bonos", block: "Bonos", max: 0.25 },
     { key: "cash", block: "Cash", max: 0.12 },
     { key: "oro", block: "Oro / activos reales", max: 0.08 }
@@ -1010,7 +1014,7 @@
     if (!r || daysBetween(r.date, op.date) > 4) return f;
     return { mep: isNum(f.mep) ? f.mep : num(r.mep), ccl: isNum(f.ccl) ? f.ccl : num(r.ccl) };
   }
-  function ipsBlockOf(a) { if (!a) return null; if (a.block) return a.block; return ["bono", "on", "letra"].indexOf(a.type) >= 0 ? "Bonos" : null; }
+  function ipsBlockOf(a) { if (!a) return null; if (a.block) return normBlock(a.block); return ["bono", "on", "letra"].indexOf(a.type) >= 0 ? "Bonos" : null; }
   function ceilingLabel(c) { return c.lynch ? c.lynch + (c.note ? " (" + c.note + ")" : "") + " · " + c.block.replace("Acciones-", "") : c.block; }
   // holdings: [{id, valueUSD, lynch, block, type}] ; cashUSD: efectivo en US$ (si es negativo cuenta como 0, igual que el peso de Cartera)
   function ipsCheck(holdings, cashUSD, ceilings) {
@@ -1023,7 +1027,9 @@
       members.forEach(function (h) { used[h.id] = 1; });
       var v = members.reduce(function (t, h) { return t + h.valueUSD; }, 0) + (c.block === "Cash" ? cash : 0);
       var w = total > 0 ? v / total : 0;
-      return { key: c.key, label: ceilingLabel(c), lynch: c.lynch || null, block: c.block, max: c.max, valueUSD: v, weight: w,
+      var sub = null;
+      if (c.block === EM_BLOCK) { sub = {}; sub[EM_SUB_AR] = 0; sub[EM_SUB_GL] = 0; members.forEach(function (h) { sub[emSubOf(h)] += total > 0 ? h.valueUSD / total : 0; }); }
+      return { key: c.key, label: ceilingLabel(c), lynch: c.lynch || null, block: c.block, max: c.max, valueUSD: v, weight: w, sub: sub,
         roomUSD: c.max * total - v, status: w > c.max + 1e-9 ? "excedido" : w >= c.max * 0.9 ? "cerca" : "ok",
         assets: members.slice().sort(function (a, b) { return b.valueUSD - a.valueUSD; }).map(function (h) { return { id: h.id, valueUSD: h.valueUSD, weight: total > 0 ? h.valueUSD / total : 0 }; }) };
     });
@@ -1199,6 +1205,7 @@
     priceFactor: priceFactor, xirr: xirr, daysBetween: daysBetween, sortOps: sortOps, holdingAt: holdingAt, num: num,
     addDays: addDays, addMonths: addMonths, REF_KEYS: REF_KEYS, REF_LABEL: REF_LABEL, REF_SHORT: REF_SHORT, refDates: refDates,
     priceNear: priceNear, priceInMep: priceInMep, variation: variation, variations: variations, opFlowUSD: opFlowUSD,
+    EM_BLOCK: EM_BLOCK, EM_SUB_AR: EM_SUB_AR, EM_SUB_GL: EM_SUB_GL, emSubOf: emSubOf, normBlock: normBlock,
     valueAt: valueAt, periodReturn: periodReturn, qualityCheck: qualityCheck, qualityAll: qualityAll, findDuplicate: findDuplicate, priceChangeSince: priceChangeSince, periodFlows: periodFlows, IPS_CEILINGS: IPS_CEILINGS, IPS_SOURCE: IPS_SOURCE, ipsBlockOf: ipsBlockOf, ipsCheck: ipsCheck, simulateMoves: simulateMoves, annualReport: annualReport, ceilingLabel: ceilingLabel, bondFlows: bondFlows, residualFactor: residualFactor, maturity: maturity, bondYield: bondYield, expectedPayments: expectedPayments, missingCollections: missingCollections, seriesReturn: seriesReturn, benchReturns: benchReturns, IPS_BENCH: IPS_BENCH, evolution: evolution, evolutionDaily: evolutionDaily, periodSummary: periodSummary, evolutionStats: evolutionStats, historyPlan: historyPlan, weekFriday: weekFriday, SCHED_TZ: SCHED_TZ, DOW_NAMES: DOW_NAMES, parseHHMM: parseHHMM, schedValid: schedValid, schedCron: schedCron, schedOccurrences: schedOccurrences, schedNext: schedNext, schedPrev: schedPrev, schedLabel: schedLabel, schedMissed: schedMissed
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
