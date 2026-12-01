@@ -1,0 +1,362 @@
+/* Plataforma web de Cartera JM (GitHub Pages + Firebase).
+ * Reemplaza las capacidades del artefacto de Claude con la misma interfaz (window.claude.use):
+ *   db        → Firestore (colección raíz CONFIG.root, solo tu usuario), con "prices", "fx" y "bench"
+ *               virtuales: se arman con los datos del repositorio cartera-datos más tus cargas manuales.
+ *   sample    → API de Anthropic con la clave guardada SOLO en este navegador (localStorage).
+ *   downloads → descarga de archivos del navegador.
+ *   mcp       → no existe en la web (el Analista toma los pedidos desde la base en su horario).
+ * El motor, el importador y las pantallas no cambian. */
+(function () {
+  "use strict";
+  var CFG = window.CARTERA_CONFIG || {};
+  var MOCK = window.__platformMock || null;            // solo en los tests
+  var KEY_STORE = "cartera.anthropicKey";
+  var MODELS = { quick: "claude-haiku-5-5", "default": "claude-sonnet-5-5", complex: "claude-opus-5-5" };
+
+  var W = window.CarteraWeb = { user: null, market: null, marketErr: null, aiKey: null, models: MODELS };
+
+  /* ---------------- clave de Anthropic (solo en este navegador) ---------------- */
+  function readKey() { try { return localStorage.getItem(KEY_STORE) || null; } catch (e) { return null; } }
+  W.aiKey = readKey();
+  W.setKey = function (k) {
+    k = String(k || "").trim();
+    try { if (k) localStorage.setItem(KEY_STORE, k); else localStorage.removeItem(KEY_STORE); } catch (e) { /* */ }
+    W.aiKey = k || null;
+    caps.sample = W.aiKey ? sample : null;
+    return !!W.aiKey;
+  };
+  W.keyHint = function () { var k = W.aiKey; return k ? k.slice(0, 7) + "…" + k.slice(-4) : null; };
+
+  /* ---------------- datos de mercado (repositorio cartera-datos) ---------------- */
+  var marketSubs = [];
+  function onMarket(cb) { marketSubs.push(cb); if (W.market) cb(); return function () { marketSubs = marketSubs.filter(function (x) { return x !== cb; }); }; }
+  W.loadMarket = function (force) {
+    if (MOCK) { W.market = MOCK.bundle || null; W.marketAt = new Date().toISOString(); marketSubs.forEach(function (f) { f(); }); return Promise.resolve(W.market); }
+    var url = (CFG.dataRepo || "") + "bundle.json" + (force ? "?t=" + Date.now() : "");
+    W.marketLoading = true;
+    return fetch(url, { cache: force ? "no-store" : "default" }).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    }).then(function (b) {
+      W.market = b; W.marketErr = null; W.marketAt = new Date().toISOString(); W.marketLoading = false;
+      marketSubs.forEach(function (f) { try { f(); } catch (e) { console.error(e); } });
+      return b;
+    }).catch(function (e) {
+      W.marketErr = String(e && e.message || e); W.marketLoading = false;
+      marketSubs.forEach(function (f) { try { f(); } catch (x) { /* */ } });
+      throw e;
+    });
+  };
+
+  function weekday(d) { var x = new Date(d + "T12:00:00Z").getUTCDay(); return x > 0 && x < 6; }
+  function todayAR() { return new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10); }
+  function daysBetween(a, b) { return Math.round((Date.parse(b) - Date.parse(a)) / 864e5); }
+
+  // Serie de precios de un activo según su tipo y moneda (misma regla que scripts/sync.py)
+  function assetSeries(id, a, b) {
+    var typ = a.type || "otro", ccy = a.priceCurrency || "ARS", series = {}, sym, src, live = null;
+    var isUS = typ === "accion_usa" || /\.E$/.test(id);
+    if (isUS) {
+      sym = a.underlying || (/\.E$/.test(id) ? id.slice(0, -2) : id);
+      series = b.us && b.us[sym] ? b.us[sym] : {};
+      src = "Yahoo Finance";
+    } else {
+      var cands = [];
+      if (ccy === "USD_MEP" && !/D$/.test(id)) cands.push(id + "D");
+      else if (ccy === "USD_CABLE" && !/C$/.test(id)) cands.push(id + "C");
+      cands.push(id);
+      sym = cands.filter(function (c) { return b.live && b.live[c]; })[0] || cands[0];
+      series = (b.hist && b.hist[sym]) || {};
+      live = b.live ? b.live[sym] : null;
+      src = "data912";
+    }
+    var scale = Number(a.priceScale) || 1, out = {};
+    Object.keys(series).forEach(function (d) { var p = Number(series[d]); if (p > 0) out[d] = { p: Math.round(p * scale * 1e6) / 1e6, src: src }; });
+    var t = todayAR();
+    if (live && live[0] > 0 && weekday(t) && !out[t]) out[t] = { p: Math.round(live[0] * scale * 1e6) / 1e6, src: src + " (en vivo)" };
+    var ds = Object.keys(out).sort(), last = ds[ds.length - 1];
+    if (!last) return null;
+    var st = daysBetween(last, t) > 5 ? "single" : "ok";
+    if (ds.length >= 2) { var p1 = out[last].p, p0 = out[ds[ds.length - 2]].p; if (p0 && Math.abs(p1 / p0 - 1) > 0.25) st = "discrepancy"; }
+    out[last] = Object.assign({}, out[last], { st: st, chk: src + " · " + sym + " · cierre " + last });
+    return { series: out, meta: { src: src, sym: sym, lastRun: b.updatedAt || null, lastStatus: st, chk: src + " · " + sym } };
+  }
+
+  /* ---------------- Firestore con colecciones virtuales ---------------- */
+  function snapDoc(id, data) { return { id: id, exists: data != null, data: function () { return data == null ? undefined : data; }, metadata: { fromCache: false, hasPendingWrites: false } }; }
+  function snapQuery(list) { return { docs: list, size: list.length, empty: !list.length, docChanges: function () { return []; }, metadata: { fromCache: false, hasPendingWrites: false } }; }
+
+  function makeDb(fs, root) {
+    var FV = window.firebase && window.firebase.firestore ? window.firebase.firestore.FieldValue : null;
+    function full(p) { return root ? root + "/" + p : p; }
+    function fix(d) { // "__delete__" del artefacto → borrar campo en Firestore
+      if (!d || typeof d !== "object" || Array.isArray(d)) return d;
+      var o = {};
+      Object.keys(d).forEach(function (k) {
+        var v = d[k];
+        if (v && typeof v === "object" && v.__delete__ === true && FV) o[k] = FV.delete();
+        else if (v && typeof v === "object" && !Array.isArray(v)) o[k] = fix(v);
+        else if (v !== undefined) o[k] = v;
+      });
+      return o;
+    }
+    function wrapDoc(ref) {
+      return {
+        id: ref.id, path: ref.path.slice(root.length + 1),
+        get: function () { return ref.get(); },
+        set: function (d) { return ref.set(fix(d)); },
+        update: function (d) { return ref.get().then(function (s) { if (!s.exists) throw { code: "not_found", message: "no existe" }; return ref.set(fix(d), { merge: true }); }); },
+        delete: function () { return ref.delete(); },
+        onSnapshot: function (cb, err) { return ref.onSnapshot(cb, err); },
+        collection: function (p) { return wrapQuery(ref.collection(p)); }
+      };
+    }
+    function wrapQuery(q) {
+      var o = {
+        where: function (f, op, v) { return wrapQuery(q.where(f, op, v)); },
+        orderBy: function (f, d) { return wrapQuery(q.orderBy(f, d || "asc")); },
+        limit: function (n) { return wrapQuery(q.limit(n)); },
+        get: function () { return q.get(); },
+        onSnapshot: function (cb, err) { return q.onSnapshot(cb, err); }
+      };
+      if (q.doc) { o.doc = function (id) { return wrapDoc(id ? q.doc(id) : q.doc()); }; o.add = function (d) { var r = q.doc(); return r.set(fix(d)).then(function () { return wrapDoc(r); }); }; o.path = q.path; }
+      return o;
+    }
+
+    // ---- precios: repositorio + cargas manuales (Firestore "prices", solo lo manual) ----
+    function virtualPrices(cb, err) {
+      var assets = null, manual = null;
+      function emit() {
+        if (assets === null || manual === null) return;
+        var b = W.market || {}, list = [];
+        var ids = {};
+        Object.keys(assets).forEach(function (id) { ids[id] = 1; });
+        Object.keys(manual).forEach(function (id) { ids[id] = 1; });
+        Object.keys(ids).sort().forEach(function (id) {
+          var a = assets[id] || {}, r = W.market ? assetSeries(id, a, b) : null, man = manual[id];
+          if (!r && !man) return;
+          var series = Object.assign({}, r ? r.series : {}), meta = r ? r.meta : { src: "manual" };
+          if (man && man.series) Object.keys(man.series).forEach(function (d) { series[d] = man.series[d]; });
+          list.push(snapDoc(id, { series: series, meta: meta }));
+        });
+        cb(snapQuery(list));
+      }
+      var u1 = fs.collection(full("assets")).onSnapshot(function (q) { assets = {}; q.docs.forEach(function (d) { assets[d.id] = d.data(); }); emit(); }, err);
+      var u2 = fs.collection(full("prices")).onSnapshot(function (q) { manual = {}; q.docs.forEach(function (d) { manual[d.id] = d.data(); }); emit(); }, err);
+      var u3 = onMarket(emit);
+      return function () { u1(); u2(); u3(); };
+    }
+    function virtualFx(cb, err) {
+      var manual = null;
+      function emit() {
+        if (manual === null) return;
+        var years = {}, fx = (W.market && W.market.fx) || { mep: {}, ccl: {} };
+        ["mep", "ccl"].forEach(function (k) {
+          Object.keys(fx[k] || {}).forEach(function (d) {
+            var y = "y" + d.slice(0, 4); years[y] = years[y] || {};
+            var e = years[y][d] = years[y][d] || { src: "argentinadatos" }; e[k] = fx[k][d];
+          });
+        });
+        Object.keys(manual).forEach(function (y) { var s = (manual[y] && manual[y].series) || {}; years[y] = years[y] || {}; Object.keys(s).forEach(function (d) { years[y][d] = Object.assign({}, years[y][d] || {}, s[d]); }); });
+        cb(snapQuery(Object.keys(years).sort().map(function (y) { return snapDoc(y, { series: years[y] }); })));
+      }
+      var u1 = fs.collection(full("fx")).onSnapshot(function (q) { manual = {}; q.docs.forEach(function (d) { manual[d.id] = d.data(); }); emit(); }, err);
+      var u2 = onMarket(emit);
+      return function () { u1(); u2(); };
+    }
+    function virtualBench(cb, err) {
+      var manual = {};
+      function emit() {
+        var us = (W.market && W.market.us) || {}, ids = {};
+        ["SPY", "ACWI", "AGG", "GLD"].forEach(function (s) { if (us[s]) ids[s] = 1; });
+        Object.keys(manual).forEach(function (s) { ids[s] = 1; });
+        cb(snapQuery(Object.keys(ids).sort().map(function (s) {
+          var ser = {}; Object.keys(us[s] || {}).forEach(function (d) { ser[d] = { p: us[s][d], src: "Yahoo Finance" }; });
+          var m = (manual[s] && manual[s].series) || {}; Object.keys(m).forEach(function (d) { ser[d] = m[d]; });
+          return snapDoc(s, { series: ser });
+        })));
+      }
+      var u1 = fs.collection(full("bench")).onSnapshot(function (q) { manual = {}; q.docs.forEach(function (d) { manual[d.id] = d.data(); }); emit(); }, err);
+      var u2 = onMarket(emit);
+      return function () { u1(); u2(); };
+    }
+    var VIRTUAL = { prices: virtualPrices, fx: virtualFx, bench: virtualBench };
+
+    return {
+      doc: function (p) { return wrapDoc(fs.doc(full(p))); },
+      collection: function (p) {
+        var w = wrapQuery(fs.collection(full(p)));
+        if (VIRTUAL[p]) w.onSnapshot = function (cb, err) { return VIRTUAL[p](cb, err || function () { /* */ }); };
+        return w;
+      }
+    };
+  }
+
+  /* ---------------- IA: API de Anthropic con la clave del navegador ---------------- */
+  function blobToB64(blob) {
+    return new Promise(function (res, rej) {
+      var fr = new FileReader();
+      fr.onload = function () { var s = String(fr.result); res({ type: blob.type || "image/png", data: s.slice(s.indexOf(",") + 1) }); };
+      fr.onerror = function () { rej(fr.error); };
+      fr.readAsDataURL(blob);
+    });
+  }
+  function aiError(code, message, extra) { var e = new Error(message); e.code = code; if (extra) Object.assign(e, extra); return e; }
+  function callApi(body, signal, onDelta) {
+    if (!W.aiKey) return Promise.reject(aiError("not_granted", "Falta la clave de Anthropic: cargala en Ajustes."));
+    var stream = !!onDelta;
+    if (stream) body = Object.assign({}, body, { stream: true });
+    return fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST", signal: signal,
+      headers: { "content-type": "application/json", "x-api-key": W.aiKey, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
+      body: JSON.stringify(body)
+    }).then(function (r) {
+      if (!r.ok) return r.text().then(function (t) {
+        var msg = t; try { msg = JSON.parse(t).error.message; } catch (e) { /* */ }
+        var code = r.status === 401 || r.status === 403 ? "not_granted" : r.status === 429 ? "rate_limited" : r.status === 529 ? "overloaded" : r.status === 400 ? "invalid_request" : "upstream_error";
+        throw aiError(code, msg);
+      });
+      if (!stream) return r.json();
+      // lectura del stream (server-sent events) armando el mensaje completo
+      var reader = r.body.getReader(), dec = new TextDecoder(), buf = "", msg = { content: [], stop_reason: null }, cur = null;
+      function handle(ev) {
+        if (ev.type === "message_start") { msg = Object.assign({}, ev.message, { content: [] }); }
+        else if (ev.type === "content_block_start") { cur = Object.assign({}, ev.content_block); if (cur.type === "text") cur.text = ""; if (cur.type === "tool_use") cur._json = ""; msg.content[ev.index] = cur; }
+        else if (ev.type === "content_block_delta") {
+          var c = msg.content[ev.index];
+          if (ev.delta.type === "text_delta") { c.text += ev.delta.text; onDelta(ev.delta.text); }
+          else if (ev.delta.type === "input_json_delta") c._json += ev.delta.partial_json;
+        } else if (ev.type === "content_block_stop") { var b = msg.content[ev.index]; if (b && b.type === "tool_use") { try { b.input = b._json ? JSON.parse(b._json) : {}; } catch (e) { b.input = {}; } delete b._json; } }
+        else if (ev.type === "message_delta") { msg.stop_reason = ev.delta.stop_reason; }
+        else if (ev.type === "error") throw aiError("upstream_error", ev.error && ev.error.message || "error");
+      }
+      function pump() {
+        return reader.read().then(function (x) {
+          if (x.done) return msg;
+          buf += dec.decode(x.value, { stream: true });
+          var parts = buf.split("\n\n"); buf = parts.pop();
+          parts.forEach(function (p) { var line = p.split("\n").filter(function (l) { return l.indexOf("data:") === 0; }).map(function (l) { return l.slice(5).trim(); }).join(""); if (line) handle(JSON.parse(line)); });
+          return pump();
+        });
+      }
+      return pump();
+    });
+  }
+  function textOf(msg) { return (msg.content || []).filter(function (c) { return c.type === "text"; }).map(function (c) { return c.text; }).join(""); }
+
+  function sample(input, opts) {
+    opts = opts || {};
+    var msgs = typeof input === "string" ? [{ role: "user", content: input }] : input.map(function (m) { return { role: m.role, content: m.content }; });
+    var model = opts.model || MODELS[opts.modelTier || "default"] || MODELS["default"];
+    var tools = (opts.tools || []).map(function (t) { return { name: t.name, description: t.description || "", input_schema: t.inputSchema || { type: "object", properties: {} } }; });
+    var byName = {}; (opts.tools || []).forEach(function (t) { byName[t.name] = t; });
+    var imgs = opts.images && opts.images.length ? Promise.all(opts.images.map(blobToB64)) : Promise.resolve([]);
+    var full = "";
+    return imgs.then(function (b64) {
+      if (b64.length) {
+        var last = msgs[msgs.length - 1];
+        last.content = b64.map(function (i) { return { type: "image", source: { type: "base64", media_type: i.type, data: i.data } }; }).concat([{ type: "text", text: String(last.content) }]);
+      }
+      var turns = 0;
+      function step() {
+        var body = { model: model, max_tokens: opts.maxTokens || 8000, messages: msgs };
+        if (tools.length) body.tools = tools;
+        var before = full;
+        return callApi(body, opts.signal, opts.onText ? function (d) { full += d; opts.onText({ text: full, delta: d }); } : null).then(function (msg) {
+          if (!opts.onText) full = before + textOf(msg);
+          if (msg.stop_reason === "tool_use" && turns++ < 12) {
+            var uses = msg.content.filter(function (c) { return c.type === "tool_use"; });
+            msgs.push({ role: "assistant", content: msg.content });
+            return Promise.all(uses.map(function (u) {
+              var t = byName[u.name];
+              return Promise.resolve().then(function () { return t ? t.execute(u.input || {}) : { error: "herramienta desconocida" }; })
+                .then(function (r) { return { type: "tool_result", tool_use_id: u.id, content: JSON.stringify(r === undefined ? null : r) }; },
+                  function (e) { return { type: "tool_result", tool_use_id: u.id, content: String(e && e.message || e), is_error: true }; });
+            })).then(function (results) { msgs.push({ role: "user", content: results }); if (full && !/\n$/.test(full)) full += "\n\n"; return step(); });
+          }
+          return { text: full, truncated: msg.stop_reason === "max_tokens", modelApplied: model };
+        });
+      }
+      return step();
+    }).catch(function (e) {
+      if (e && e.name === "AbortError") throw aiError("aborted", "Cancelado", { text: full });
+      if (e && !e.code) throw aiError("network", String(e.message || e), { text: full });
+      e.text = full; throw e;
+    });
+  }
+  sample.json = function (input, opts) {
+    return sample(input, opts).then(function (r) {
+      var t = r.text.trim(), m = t.match(/```(?:json)?\s*([\s\S]*?)```/);
+      if (m) t = m[1];
+      var i = t.search(/[\[{]/), j = Math.max(t.lastIndexOf("}"), t.lastIndexOf("]"));
+      if (i < 0 || j < i) throw aiError("bad_json", "La respuesta no trajo JSON");
+      return JSON.parse(t.slice(i, j + 1));
+    });
+  };
+  sample.limits = function () { return Promise.resolve({ images: { maxCount: 20, maxBytes: 5 * 1024 * 1024 } }); };
+
+  /* ---------------- descargas ---------------- */
+  var downloads = {
+    save: function (o) {
+      var data = o.data, blob = data instanceof Blob ? data : new Blob([data], { type: o.mimeType || "application/octet-stream" });
+      var url = URL.createObjectURL(blob), a = document.createElement("a");
+      a.href = url; a.download = o.filename || "archivo"; document.body.appendChild(a); a.click();
+      setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1500);
+      return Promise.resolve({ saved: true });
+    }
+  };
+
+  /* ---------------- entrada con Google ---------------- */
+  var caps = { db: null, sample: W.aiKey ? sample : null, downloads: downloads, mcp: null };
+  var resolveReady, ready = new Promise(function (r) { resolveReady = r; });
+
+  function gate(html) {
+    var g = document.getElementById("auth-gate");
+    if (!g) { g = document.createElement("div"); g.id = "auth-gate"; document.body.appendChild(g); }
+    g.innerHTML = html; g.hidden = !html;
+  }
+  function loginScreen(msg) {
+    gate('<div class="ag-box"><div class="ag-logo" aria-hidden="true"><svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12V8H6a2 2 0 0 1 0-4h12v4"/><path d="M4 6v12a2 2 0 0 0 2 2h14v-4"/><path d="M18 12a2 2 0 0 0 0 4h4v-4z"/></svg></div><h1>Cartera JM</h1><p>Entrá con tu cuenta de Google para ver tu cartera.</p>' +
+      (msg ? '<p class="ag-err" role="alert">' + msg + "</p>" : "") + '<button type="button" class="btn" id="ag-login">Entrar con Google</button></div>');
+    document.getElementById("ag-login").onclick = function () {
+      var prov = new window.firebase.auth.GoogleAuthProvider();
+      window.firebase.auth().signInWithPopup(prov).catch(function (e) {
+        if (e && e.code === "auth/popup-blocked") return window.firebase.auth().signInWithRedirect(prov);
+        loginScreen("No se pudo entrar: " + (e && e.message || e));
+      });
+    };
+  }
+  W.signOut = function () { if (window.firebase && window.firebase.auth) window.firebase.auth().signOut().then(function () { location.reload(); }); };
+
+  function start() {
+    if (MOCK) {
+      W.user = MOCK.user || { uid: "test", email: "test@example.com", displayName: "Prueba" };
+      caps.db = makeDb(MOCK.firestore, MOCK.root != null ? MOCK.root : (CFG.root || "carteras/jm"));
+      W.loadMarket().catch(function () { /* */ });
+      resolveReady();
+      return;
+    }
+    if (!window.firebase || !CFG.firebase || !CFG.firebase.apiKey) { gate('<div class="ag-box"><h1>Cartera JM</h1><p class="ag-err">Falta la configuración de Firebase (config.js).</p></div>'); return; }
+    window.firebase.initializeApp(CFG.firebase);
+    var fs = window.firebase.firestore();
+    try { fs.settings({ ignoreUndefinedProperties: true, merge: true }); } catch (e) { /* */ }
+    try { fs.enablePersistence({ synchronizeTabs: true }).catch(function () { /* sin caché offline */ }); } catch (e) { /* */ }
+    window.firebase.auth().onAuthStateChanged(function (u) {
+      if (!u) { W.user = null; loginScreen(); return; }
+      if (CFG.ownerEmail && String(u.email).toLowerCase() !== String(CFG.ownerEmail).toLowerCase()) {
+        loginScreen("La cuenta " + u.email + " no tiene acceso a esta cartera."); window.firebase.auth().signOut(); return;
+      }
+      W.user = u; gate("");
+      if (caps.db) return;
+      caps.db = makeDb(fs, CFG.root || "carteras/jm");
+      W.loadMarket().catch(function () { /* la app muestra el error */ });
+      resolveReady();
+    });
+  }
+
+  window.claude = { use: function (name) { return ready.then(function () { return caps[name] || null; }); } };
+  W.caps = caps;
+  // recarga de precios cada 15 minutos mientras la página está abierta (el repositorio se actualiza 3 veces por día hábil)
+  setInterval(function () { if (W.user && document.visibilityState === "visible") W.loadMarket(true).catch(function () { /* */ }); }, 15 * 60 * 1000);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
+})();
