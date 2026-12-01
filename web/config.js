@@ -12,6 +12,6 @@ window.CARTERA_CONFIG = {
   ownerEmail: "juliomonti91@gmail.com",                         // tu cuenta de Google (solo esa entra)
   root: "carteras/jm",                    // dónde viven los datos en Firestore
   dataRepo: "https://raw.githubusercontent.com/jmn1235/cartera-datos/main/data/",
-  analystSchedule: "8:30 y 18:30 de los días hábiles",
-  analystTask: "Cartera JM · Analista"
+  analystSchedule: "8:26 y 18:26 de los días hábiles",
+  analystTask: "Cartera JM · Analista (web)"
 };
