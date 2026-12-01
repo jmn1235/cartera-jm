@@ -23,6 +23,19 @@ jobs:
         run: python3 build.py && rm -f dist/test.html
       - uses: actions/upload-pages-artifact@v3
         with: { path: dist }
+  reglas:
+    # Prueba de las reglas de seguridad de Firestore con el emulador (no frena la publicación: las reglas se publican aparte, en Firebase)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Emulador y prueba
+        run: |
+          npm i --no-save --no-audit --no-fund firebase-tools@15 @firebase/rules-unit-testing@5 firebase@12
+          npx firebase emulators:exec --only firestore --project demo-cartera-jm "node test/rules.test.mjs"
   deploy:
     needs: build
     runs-on: ubuntu-latest

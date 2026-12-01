@@ -16,20 +16,23 @@ def sse(events):
 def api(route):
     body = json.loads(route.request.post_data or "{}")
     h = route.request.headers
-    calls.append({"model": body.get("model"), "key": h.get("x-api-key"), "direct": h.get("anthropic-dangerous-direct-browser-access"), "n": len(body.get("messages", [])), "tools": [t["name"] for t in body.get("tools", [])]})
+    msgs = body.get("messages", [])
+    cc = sum(1 for m in msgs if isinstance(m.get("content"), list) for b in m["content"] if b.get("cache_control")) + sum(1 for t in body.get("tools", []) if t.get("cache_control"))
+    calls.append({"model": body.get("model"), "key": h.get("x-api-key"), "direct": h.get("anthropic-dangerous-direct-browser-access"), "n": len(msgs), "tools": [t["name"] for t in body.get("tools", [])], "cache": cc,
+                  "toolResult": any(isinstance(m.get("content"), list) and any(b.get("type") == "tool_result" for b in m["content"]) for m in msgs)})
     first = len(calls) == 1 and body.get("tools")
     if first:
-        ev = [{"type": "message_start", "message": {"id": "m1", "role": "assistant", "content": [], "stop_reason": None}},
+        ev = [{"type": "message_start", "message": {"id": "m1", "role": "assistant", "content": [], "stop_reason": None, "usage": {"input_tokens": 1200, "cache_creation_input_tokens": 3000, "cache_read_input_tokens": 0, "output_tokens": 1}}},
               {"type": "content_block_start", "index": 0, "content_block": {"type": "tool_use", "id": "tu1", "name": body["tools"][0]["name"], "input": {}}},
               {"type": "content_block_delta", "index": 0, "delta": {"type": "input_json_delta", "partial_json": "{}"}},
               {"type": "content_block_stop", "index": 0},
-              {"type": "message_delta", "delta": {"stop_reason": "tool_use"}}, {"type": "message_stop"}]
+              {"type": "message_delta", "delta": {"stop_reason": "tool_use"}, "usage": {"output_tokens": 40}}, {"type": "message_stop"}]
     else:
-        ev = [{"type": "message_start", "message": {"id": "m2", "role": "assistant", "content": [], "stop_reason": None}},
+        ev = [{"type": "message_start", "message": {"id": "m2", "role": "assistant", "content": [], "stop_reason": None, "usage": {"input_tokens": 300, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 3000, "output_tokens": 1}}},
               {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}},
               {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "Tu cartera vale lo que muestra Inicio. "}},
               {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "Respuesta de prueba."}},
-              {"type": "content_block_stop", "index": 0}, {"type": "message_delta", "delta": {"stop_reason": "end_turn"}}, {"type": "message_stop"}]
+              {"type": "content_block_stop", "index": 0}, {"type": "message_delta", "delta": {"stop_reason": "end_turn"}, "usage": {"output_tokens": 25}}, {"type": "message_stop"}]
     route.fulfill(status=200, headers={"content-type": "text/event-stream", "access-control-allow-origin": "*"}, body=sse(ev))
 ok = True
 def check(c, msg):
@@ -54,10 +57,17 @@ with sync_playwright() as p:
     pg.fill("#chat-text", "¿Cuánto vale mi cartera?")
     pg.click("#chat-form button[type=submit]")
     pg.wait_for_function("document.querySelector('#chat-log') && document.querySelector('#chat-log').innerText.includes('Respuesta de prueba')", timeout=20000)
-    check(len(calls) >= 1, f"el asistente responde en streaming ({len(calls)} llamada/s)")
+    check(len(calls) >= 2 and calls[0]["tools"] and calls[1]["toolResult"], f"el asistente usa una herramienta del motor y vuelve con el resultado ({len(calls)} llamadas, {len(calls[0]['tools'])} herramientas)")
+    check(all(c["cache"] >= 1 for c in calls) and all(c["cache"] <= 4 for c in calls), "caché de prompt: " + ", ".join(str(c["cache"]) for c in calls) + " marcas por llamada (máx. 4)")
     check(all(c["key"].startswith("sk-ant-api03-PRUEBA") and c["direct"] == "true" for c in calls), "manda la clave y el encabezado de acceso directo")
     check(all(c["model"] and c["model"].startswith("claude-") for c in calls), "modelo: " + ", ".join(sorted({c['model'] for c in calls})))
     pg.screenshot(path=R + "/dist/web_asistente.png")
+    u = pg.evaluate("JSON.parse(localStorage.getItem('cartera.aiUsage')||'{}')")
+    row = next(iter(next(iter(u.values())).values())) if u else {}
+    check(row.get("calls") == 2 and row.get("cacheRead") == 3000 and row.get("output") == 65, f"cuenta el uso de la clave: {row}")
+    pg.evaluate("location.hash='ajustes'"); pg.wait_for_timeout(800)
+    check("Releídos de caché" in pg.inner_text("main"), "Ajustes muestra el uso de la clave")
+    pg.screenshot(path=R + "/dist/web_ajustes_uso.png", full_page=True)
     # pedido al analista: queda pendiente en la base
     pg.evaluate("location.hash='informes'"); pg.wait_for_timeout(1200)
     btn = pg.query_selector("[data-act=news-cartera]:not([disabled])")

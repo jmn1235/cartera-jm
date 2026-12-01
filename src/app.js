@@ -3538,14 +3538,33 @@
     if (hint) h += '<p style="margin:0 0 8px">Cargada en este navegador: <code>' + esc(hint) + '</code> <button type="button" class="btn sec small" data-act="web-key-del">Borrar de este navegador</button></p>';
     else h += '<form class="row3" data-form="web-key" style="align-items:end"><div class="field"><label for="web-key">Clave (empieza con sk-ant-)</label><input type="password" id="web-key" autocomplete="off" spellcheck="false" placeholder="sk-ant-…"></div><div class="field" style="justify-items:start"><span class="lbl-spacer" aria-hidden="true">&nbsp;</span><button type="submit" class="btn">Guardar en este navegador</button></div></form>';
     h += '<p class="note">La clave se usa solo para la IA dentro de la página (asistente, leer capturas o PDF, resumen del período, seguimiento de tesis y leer la tenencia al conciliar) y se cobra por uso en tu cuenta de Anthropic. Queda guardada <b>solo en este navegador</b>: no va al repositorio ni a Firebase, así que en cada dispositivo la cargás una vez. Para que sea seguro: usá una clave creada solo para esta app, ponele un <b>límite de gasto mensual</b> en console.anthropic.com y borrala (o revocala) si perdés el dispositivo. Los informes y las tesis no la usan: los hace el Analista con tu plan de Claude.</p>';
+    h += usagePanel();
     h += '<h3 style="font-size:15px;margin:14px 0 6px">Precios</h3><p class="dim" style="margin:0;font-size:13.5px">Se leen del repositorio público jmn1235/cartera-datos (BYMA por data912, EE.UU. y benchmarks por Yahoo Finance, dólar por argentinadatos), que se actualiza solo a las 12:10, 15:10 y 18:10 de los días hábiles. Última corrida: ' + esc(mktWhen() || "—") + "</p>";
     h += '<h3 style="font-size:15px;margin:14px 0 6px">Analista</h3><p class="dim" style="margin:0;font-size:13.5px">Los informes de noticias, los borradores de tesis y las normas impositivas los hace la tarea programada «' + esc(ANA_TASK) + "» de Claude, con tu plan: toma los pedidos a las " + esc(ANA_SCHED) + ". Para no esperar, en Claude abrí la tarea y tocá “Ejecutar ahora”.</p>";
     return h + "</section>";
   };
+  // Uso de la clave en este navegador (tokens por mes y modelo; el costo exacto está en console.anthropic.com)
+  var MODEL_NAME = { "claude-haiku-5-5": "Haiku (rápido)", "claude-sonnet-5-5": "Sonnet (normal)", "claude-opus-5-5": "Opus (complejo)" };
+  function fTok(n) { return n >= 1e6 ? fNum(n / 1e6, 1) + " M" : n >= 1e3 ? fNum(n / 1e3, 0) + " mil" : fNum(n, 0); }
+  function usagePanel() {
+    var all = WEB.usage ? WEB.usage() : {}, months = Object.keys(all).sort().reverse().slice(0, 3);
+    var h = '<h3 style="font-size:15px;margin:14px 0 6px">Uso de la clave en este navegador</h3>';
+    if (!months.length) return h + '<p class="dim" style="margin:0;font-size:13.5px">Todavía no hay consultas registradas en este navegador.</p>';
+    h += '<div class="tw" tabindex="0" role="region" aria-label="Uso de la clave por mes"><table class="sumtbl"><thead><tr><th scope="col" style="text-align:left">Mes</th><th scope="col" style="text-align:left">Modelo</th><th scope="col">Consultas</th><th scope="col">Tokens de entrada</th><th scope="col">Releídos de caché</th><th scope="col">Tokens de salida</th></tr></thead><tbody>';
+    months.forEach(function (m) {
+      Object.keys(all[m]).sort().forEach(function (md) {
+        var r = all[m][md];
+        h += "<tr><td>" + esc(MESES_L[+m.slice(5, 7) - 1] + " " + m.slice(0, 4)) + "</td><td>" + esc(MODEL_NAME[md] || md) + '</td><td class="num">' + fNum(r.calls, 0) + '</td><td class="num">' + fTok(r.input + r.cacheWrite) + '</td><td class="num">' + fTok(r.cacheRead) + '</td><td class="num">' + fTok(r.output) + "</td></tr>";
+      });
+    });
+    h += '</tbody></table></div><p class="note">Cuenta solo lo consultado desde este navegador. Los tokens releídos de caché se cobran mucho más barato. El gasto en dólares y el límite mensual están en console.anthropic.com (Usage). <button type="button" class="btn ghost small" data-act="web-usage-clear">Poner en cero</button></p>';
+    return h;
+  }
   document.addEventListener("click", function (e) {
     var t = e.target.closest && e.target.closest("[data-act^='web-']"); if (!t) return;
     var a = t.getAttribute("data-act");
     if (a === "web-signout" && WEB.signOut) WEB.signOut();
+    if (a === "web-usage-clear" && WEB.clearUsage) { WEB.clearUsage(); render(); }
     if (a === "web-key-del") { WEB.setKey(""); AI.sample = null; toast("Clave borrada de este navegador"); render(); }
   });
   document.addEventListener("submit", function (e) {
@@ -3553,7 +3572,7 @@
     e.preventDefault();
     var v = ($("#web-key") || {}).value || "";
     if (!/^sk-ant-[A-Za-z0-9_\-]{20,}$/.test(v.trim())) return toast("Eso no parece una clave de Anthropic (empieza con sk-ant-).", true);
-    WEB.setKey(v); AI.sample = WEB.caps.sample; AI.limits = { images: { maxCount: 20, maxBytes: 5 * 1024 * 1024 } };
+    WEB.setKey(v); AI.sample = WEB.caps.sample; AI.limits = { images: { maxCount: 20, maxBytes: 5 * 1024 * 1024 }, tools: true };
     toast("Clave guardada en este navegador"); render();
   }, true);
 

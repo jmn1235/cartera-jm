@@ -220,14 +220,14 @@
       // lectura del stream (server-sent events) armando el mensaje completo
       var reader = r.body.getReader(), dec = new TextDecoder(), buf = "", msg = { content: [], stop_reason: null }, cur = null;
       function handle(ev) {
-        if (ev.type === "message_start") { msg = Object.assign({}, ev.message, { content: [] }); }
+        if (ev.type === "message_start") { msg = Object.assign({}, ev.message, { content: [], usage: Object.assign({}, ev.message.usage || {}) }); }
         else if (ev.type === "content_block_start") { cur = Object.assign({}, ev.content_block); if (cur.type === "text") cur.text = ""; if (cur.type === "tool_use") cur._json = ""; msg.content[ev.index] = cur; }
         else if (ev.type === "content_block_delta") {
           var c = msg.content[ev.index];
           if (ev.delta.type === "text_delta") { c.text += ev.delta.text; onDelta(ev.delta.text); }
           else if (ev.delta.type === "input_json_delta") c._json += ev.delta.partial_json;
         } else if (ev.type === "content_block_stop") { var b = msg.content[ev.index]; if (b && b.type === "tool_use") { try { b.input = b._json ? JSON.parse(b._json) : {}; } catch (e) { b.input = {}; } delete b._json; } }
-        else if (ev.type === "message_delta") { msg.stop_reason = ev.delta.stop_reason; }
+        else if (ev.type === "message_delta") { msg.stop_reason = ev.delta.stop_reason; if (ev.usage) Object.assign(msg.usage = msg.usage || {}, ev.usage); }
         else if (ev.type === "error") throw aiError("upstream_error", ev.error && ev.error.message || "error");
       }
       function pump() {
@@ -241,6 +241,37 @@
       }
       return pump();
     });
+  }
+  /* ---------------- uso de la clave (solo en este navegador) ---------------- */
+  var USAGE_KEY = "cartera.aiUsage";
+  function usageAll() { try { return JSON.parse(localStorage.getItem(USAGE_KEY) || "{}") || {}; } catch (e) { return {}; } }
+  function recordUsage(model, u) {
+    if (!u) return;
+    try {
+      var all = usageAll(), m = new Date().toISOString().slice(0, 7);
+      var row = ((all[m] = all[m] || {})[model] = all[m][model] || { calls: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
+      row.calls++; row.input += u.input_tokens || 0; row.output += u.output_tokens || 0;
+      row.cacheRead += u.cache_read_input_tokens || 0; row.cacheWrite += u.cache_creation_input_tokens || 0;
+      var ks = Object.keys(all).sort(); while (ks.length > 13) delete all[ks.shift()];
+      localStorage.setItem(USAGE_KEY, JSON.stringify(all));
+    } catch (e) { /* sin almacenamiento: no se cuenta */ }
+  }
+  W.usage = function () { return usageAll(); };
+  W.clearUsage = function () { try { localStorage.removeItem(USAGE_KEY); } catch (e) { /* */ } };
+  // Caché de prompt: marca el final de las herramientas, el primer mensaje (contexto de la cartera) y el último,
+  // así cada vuelta de herramientas y cada pregunta siguiente del chat releen lo anterior a menor costo.
+  function withCache(msgs, multi) {
+    if (!multi) return msgs;
+    var out = msgs.map(function (m) { return { role: m.role, content: m.content }; });
+    function mark(i) {
+      var m = out[i]; if (!m) return;
+      var c = typeof m.content === "string" ? [{ type: "text", text: m.content }] : m.content.map(function (b) { return Object.assign({}, b); });
+      if (!c.length) return;
+      c[c.length - 1] = Object.assign({}, c[c.length - 1], { cache_control: { type: "ephemeral" } });
+      out[i] = { role: m.role, content: c };
+    }
+    mark(0); if (out.length > 1) mark(out.length - 1);
+    return out;
   }
   function textOf(msg) { return (msg.content || []).filter(function (c) { return c.type === "text"; }).map(function (c) { return c.text; }).join(""); }
 
@@ -259,10 +290,12 @@
       }
       var turns = 0;
       function step() {
-        var body = { model: model, max_tokens: opts.maxTokens || 8000, messages: msgs };
-        if (tools.length) body.tools = tools;
+        var multi = tools.length > 0 || msgs.length > 1;
+        var body = { model: model, max_tokens: opts.maxTokens || 8000, messages: withCache(msgs, multi) };
+        if (tools.length) body.tools = tools.map(function (t, i) { return i === tools.length - 1 ? Object.assign({}, t, { cache_control: { type: "ephemeral" } }) : t; });
         var before = full;
         return callApi(body, opts.signal, opts.onText ? function (d) { full += d; opts.onText({ text: full, delta: d }); } : null).then(function (msg) {
+          recordUsage(model, msg.usage);
           if (!opts.onText) full = before + textOf(msg);
           if (msg.stop_reason === "tool_use" && turns++ < 12) {
             var uses = msg.content.filter(function (c) { return c.type === "tool_use"; });
@@ -293,7 +326,7 @@
       return JSON.parse(t.slice(i, j + 1));
     });
   };
-  sample.limits = function () { return Promise.resolve({ images: { maxCount: 20, maxBytes: 5 * 1024 * 1024 } }); };
+  sample.limits = function () { return Promise.resolve({ images: { maxCount: 20, maxBytes: 5 * 1024 * 1024 }, tools: true }); };
 
   /* ---------------- descargas ---------------- */
   var downloads = {
