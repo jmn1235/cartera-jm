@@ -210,8 +210,10 @@
     var assets = state.assets || {}, ops = state.ops || [], any = false, id;
     for (id in assets) if (assets[id] && assets[id].mergeInto) { any = true; break; }
     if (!any) return state;
+    // Se cachean solo las operaciones convertidas (dependen de ops y assets). El resto del estado
+    // (precios, dólar, benchmarks) se toma siempre del estado actual: llegan en otro momento que las operaciones.
     var hit = UCACHE && UCACHE.get(ops);
-    if (hit && hit.assets === assets) return hit.out;
+    if (hit && hit.assets === assets) return Object.assign({}, state, { ops: hit.mapped });
     var mapped = ops.map(function (o) {
       if (!o || !o.assetId || !assets[o.assetId] || !assets[o.assetId].mergeInto) return o;
       var c = canonId(assets, o.assetId); if (c === o.assetId) return o;
@@ -220,7 +222,7 @@
       return n;
     });
     var out = Object.assign({}, state, { ops: mapped });
-    if (UCACHE) UCACHE.set(ops, { assets: assets, out: out });
+    if (UCACHE) UCACHE.set(ops, { assets: assets, mapped: mapped });
     return out;
   }
 
