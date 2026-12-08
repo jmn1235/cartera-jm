@@ -72,15 +72,24 @@
     }
     var scale = Number(a.priceScale) || 1, out = {};
     Object.keys(series).forEach(function (d) { var p = Number(series[d]); if (p > 0) out[d] = { p: Math.round(p * scale * 1e6) / 1e6, src: src }; });
-    var t = todayAR();
-    if (live && live[0] > 0 && weekday(t) && !out[t]) out[t] = { p: Math.round(live[0] * scale * 1e6) / 1e6, src: src + " (en vivo)" };
+    var t = todayAR(), lt = liveDate(b);
+    if (live && live[0] > 0 && lt && !out[lt]) out[lt] = { p: Math.round(live[0] * scale * 1e6) / 1e6, src: src + " (en vivo)" };
+    // datos malos de un día fuera y factor de cambio de ratio en los cierres anteriores (cartera-datos: adj)
+    var adj = !isUS && b.adj ? b.adj[sym] : null, dropped = [];
+    if (window.Engine && window.Engine.cleanSeries) { var cl = window.Engine.cleanSeries(out, adj); out = cl.series; dropped = cl.dropped; }
     var ds = Object.keys(out).sort(), last = ds[ds.length - 1];
     if (!last) return null;
     var st = daysBetween(last, t) > 5 ? "single" : "ok";
     if (ds.length >= 2) { var p1 = out[last].p, p0 = out[ds[ds.length - 2]].p; if (p0 && Math.abs(p1 / p0 - 1) > 0.25) st = "discrepancy"; }
     out[last] = Object.assign({}, out[last], { st: st, chk: src + " · " + sym + " · cierre " + last });
-    return { series: out, meta: { src: src, sym: sym, lastRun: b.updatedAt || null, lastStatus: st, chk: src + " · " + sym } };
+    // activo de origen (precio de EE.UU. en US$) para mostrar los precios de los CEDEARs
+    var osym = !isUS && b.origen ? (b.origen[sym] || b.origen[id]) : null, oser = osym && b.px ? b.px[osym] : null, origin = null;
+    if (oser && (typ === "cedear" || typ === "cedear_etf")) { origin = { sym: osym, series: {} }; Object.keys(oser).forEach(function (d) { var v = Number(oser[d]); if (v > 0) origin.series[d] = v; }); }
+    return { series: out, origin: origin, adj: adj || null, meta: { src: src, sym: sym, lastRun: b.updatedAt || null, lastStatus: st, chk: src + " · " + sym, dropped: dropped.length ? dropped : null, adj: adj || null } };
   }
+  // Fecha que corresponde al precio "en vivo" del paquete: la publica cartera-datos (de 11 a 17 es la rueda de hoy; antes,
+  // el cierre de la rueda anterior). Paquetes viejos sin ese dato: hoy, si es día hábil.
+  function liveDate(b) { if (b && b.liveDate) return b.liveDate; var t = todayAR(); return weekday(t) ? t : null; }
 
   /* ---------------- Firestore con colecciones virtuales ---------------- */
   function snapDoc(id, data) { return { id: id, exists: data != null, data: function () { return data == null ? undefined : data; }, metadata: { fromCache: false, hasPendingWrites: false } }; }
@@ -137,7 +146,7 @@
           if (!r && !man) return;
           var series = Object.assign({}, r ? r.series : {}), meta = r ? r.meta : { src: "manual" };
           if (man && man.series) Object.keys(man.series).forEach(function (d) { series[d] = man.series[d]; });
-          list.push(snapDoc(id, { series: series, meta: meta }));
+          list.push(snapDoc(id, { series: series, meta: meta, origin: r ? r.origin : null, adj: r ? r.adj : null }));
         });
         cb(snapQuery(list));
       }
@@ -157,6 +166,15 @@
             var e = years[y][d] = years[y][d] || { src: "argentinadatos" }; e[k] = fx[k][d];
           });
         });
+        // Dólar del día del precio en vivo, si argentinadatos todavía no lo publicó: implícito en el AL30 (pesos ÷ dólares) del
+        // mismo panel en vivo. Así el precio de hoy no se divide por el MEP de ayer.
+        var lb = W.market || {}, lt = liveDate(lb), lv = lb.live || {}, px = function (k) { return lv[k] && lv[k][0] > 0 ? lv[k][0] : null; };
+        if (lt && px("AL30")) {
+          var y0 = "y" + lt.slice(0, 4), e0 = (years[y0] = years[y0] || {})[lt] || {}, add = {};
+          if (!(e0.mep > 0) && px("AL30D")) add.mep = Math.round(px("AL30") / px("AL30D") * 100) / 100;
+          if (!(e0.ccl > 0) && px("AL30C")) add.ccl = Math.round(px("AL30") / px("AL30C") * 100) / 100;
+          if (add.mep || add.ccl) years[y0][lt] = Object.assign({}, e0, add, { src: (e0.src ? e0.src + " + " : "") + "implícito AL30 en vivo (data912)", implied: true });
+        }
         Object.keys(manual).forEach(function (y) { var s = (manual[y] && manual[y].series) || {}; years[y] = years[y] || {}; Object.keys(s).forEach(function (d) { years[y][d] = Object.assign({}, years[y][d] || {}, s[d]); }); });
         cb(snapQuery(Object.keys(years).sort().map(function (y) { return snapDoc(y, { series: years[y] }); })));
       }

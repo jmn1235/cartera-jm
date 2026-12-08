@@ -533,9 +533,10 @@
     var refs = refDates(today), rows = [];
     ids.forEach(function (id) {
       var asset = state.assets[id] || { id: id }, series = (state.prices || {})[id];
-      var now = priceAt(series, today), v = {};
-      REF_KEYS.forEach(function (k) { v[k] = variation(series, asset, state.fx, refs[k], today); });
-      rows.push({ id: id, asset: asset, now: now, v: v });
+      // Variaciones con el precio del activo de origen (ver viewSeries); `now` sigue siendo el precio propio del activo.
+      var now = priceAt(series, today), v = {}, vs = viewSeries(state, id);
+      REF_KEYS.forEach(function (k) { v[k] = variationView(state, id, refs[k], today); });
+      rows.push({ id: id, asset: asset, now: now, v: v, kind: vs.kind, sym: vs.sym, label: vs.label, viewNow: priceAt(vs.series, today) });
     });
     return { refs: refs, rows: rows };
   }
@@ -971,6 +972,164 @@
     if (!m0 || !m1 || !(m0.v > 0)) return null;
     return { from: { date: p0.date, v: m0.v }, to: { date: p1.date, v: m1.v }, pct: m1.v / m0.v - 1 };
   }
+  /* ================= Etapa 14: precio del activo de origen, cambios de ratio y datos malos ================= */
+  /* Datos malos de un día: un cierre (o hasta 3 seguidos) que se aleja más de 20 % de los dos vecinos que lo rodean
+     mientras esos vecinos coinciden entre sí (±10 %). Pasa en data912 (3-ago-2023 en casi todos los activos). Un cambio de
+     ratio no se descarta: el precio no vuelve. */
+  var SPIKE_JUMP = 0.2, SPIKE_BACK = 0.1, SPIKE_RUN = 3;
+  function spikeDates(series) {
+    var ds = Object.keys(series || {}).filter(function (d) { return validP(series[d]) && series[d].p > 0; }).sort(), out = [];
+    var P = function (i) { return num(series[ds[i]].p); };
+    for (var i = 1; i < ds.length - 1; i++) {
+      for (var L = 1; L <= SPIKE_RUN && i + L < ds.length; L++) {
+        var prev = P(i - 1), next = P(i + L);
+        if (Math.abs(next / prev - 1) > SPIKE_BACK) continue;
+        var ok = true, up = null;
+        for (var j = i; j < i + L; j++) {
+          var r = P(j) / prev - 1, u = r > 0;
+          if (Math.abs(r) <= SPIKE_JUMP || (up !== null && u !== up)) { ok = false; break; }
+          up = u;
+        }
+        if (ok) { for (var m = i; m < i + L; m++) out.push(ds[m]); i += L - 1; break; }
+      }
+    }
+    return out;
+  }
+  // Factor acumulado de cambio de ratio para un precio de la fecha d. adj: [[desde, k], ...] (los precios con fecha < desde se dividen por k).
+  function ratioFactorAt(adj, d) {
+    var f = 1;
+    (adj || []).forEach(function (x) { if (d < x[0] && num(x[1]) > 0) f *= num(x[1]); });
+    return f;
+  }
+  // Serie limpia: sin datos malos de un día y con el factor k de cambio de ratio en cada cierre (los manuales no se tocan).
+  function cleanSeries(series, adj) {
+    var drop = {}, out = {};
+    spikeDates(series).forEach(function (d) { drop[d] = 1; });
+    Object.keys(series || {}).forEach(function (d) {
+      var r = series[d];
+      if (drop[d] && !(r && r.manual)) return;
+      var f = adj && adj.length ? ratioFactorAt(adj, d) : 1;
+      out[d] = f !== 1 && !(num(r.k) > 0 && num(r.k) !== 1) ? Object.assign({}, r, { k: f }) : r;
+    });
+    return { series: out, dropped: Object.keys(drop).sort() };
+  }
+
+  /* Precio para mostrar ("precio del activo"): lo que se ve en gráficos y variaciones. El valor y el resultado siguen
+     saliendo del precio propio de cada activo (CEDEAR en pesos ÷ MEP).
+     - CEDEAR: el activo de origen en US$ (Yahoo, ajustado por splits); si no hay, CEDEAR × ratio ÷ CCL ("calculado");
+       si tampoco hay ratio, el CEDEAR en dólar MEP.
+     - Acción del exterior (.E): su precio en US$.
+     - El resto (acciones argentinas, bonos, ON, letras): precio en dólar MEP, como siempre. */
+  var VCACHE = typeof WeakMap === "function" ? new WeakMap() : null;
+  function isCedearType(a) { return a && (a.type === "cedear" || a.type === "cedear_etf"); }
+  function viewSeries(state, id) {
+    var a = (state.assets || {})[id] || { id: id }, prices = (state.prices || {})[id] || {}, fx = state.fx || {};
+    var org = state.origin && state.origin[id], oser = org && org.series;
+    var hit = VCACHE && VCACHE.get(prices);
+    if (hit && hit.fx === fx && hit.org === org && hit.a === a && hit.ops === state.ops) return hit.v;
+    // Cambio de ratio sin dato del paquete de precios (acciones argentinas, CEDEARs sin origen): se toma de las operaciones
+    // "Cambio de ratio" cargadas (YPFD, dividendo en acciones 9:1 del 3-ago-2026: los cierres anteriores ÷10).
+    var sadj = state.adj && state.adj[id] && state.adj[id].length ? null : splitAdj(state, id);
+    var withK = function (pr) { return sadj && !(pr.k && pr.k !== 1) ? Object.assign({}, pr, { k: ratioFactorAt(sadj, pr.date) }) : pr; };
+    var out = {}, kind, sym = null, ratio = num(a.ratio) > 0 ? num(a.ratio) : null, ccy = a.priceCurrency || "ARS";
+    if (isCedearType(a) && oser && Object.keys(oser).length) {
+      kind = "origen"; sym = org.sym || a.underlying || id;
+      Object.keys(oser).forEach(function (d) { var v = num(oser[d] && oser[d].p != null ? oser[d].p : oser[d]); if (v > 0) out[d] = { p: v, src: "Yahoo Finance · " + sym }; });
+    } else if (isCedearType(a) && ratio) {
+      kind = "calc"; sym = a.underlying || id;
+      Object.keys(prices).forEach(function (d) {
+        var pr = priceAt(prices, d); if (!pr || pr.date !== d) return; pr = withK(pr);
+        var f = fxAt(fx, d), p = pr.p / (pr.k || 1) * ratio, v = null;
+        if (!f || daysBetween(f.date, d) > 4) return;
+        if (ccy === "ARS") v = f.ccl > 0 ? p / f.ccl : null;
+        else if (ccy === "USD_MEP") v = f.ccl > 0 && f.mep > 0 ? p * f.mep / f.ccl : null;
+        else if (ccy === "USD_CABLE") v = p;
+        if (v > 0) out[d] = { p: v, src: "Calculado: CEDEAR × " + ratio + " ÷ CCL" };
+      });
+    } else if (a.type === "accion_usa" || /\.E$/.test(id)) {
+      kind = "usd"; sym = a.underlying || id.replace(/\.E$/, "");
+      Object.keys(prices).forEach(function (d) {
+        var pr = priceAt(prices, d); if (!pr || pr.date !== d) return; pr = withK(pr);
+        if (ccy === "USD_CABLE") out[d] = { p: pr.p / (pr.k || 1), src: pr.src || "" };
+        else { var m = priceInMep(pr, a, fx); if (m) out[d] = { p: m.v, src: pr.src || "" }; }
+      });
+    } else {
+      kind = "mep";
+      Object.keys(prices).forEach(function (d) {
+        var pr = priceAt(prices, d); if (!pr || pr.date !== d) return; pr = withK(pr);
+        var m = priceInMep(pr, a, fx); if (m) out[d] = { p: m.v, src: pr.src || "" };
+      });
+    }
+    var label = kind === "origen" ? "precio de " + sym + " en EE.UU., en US$" : kind === "calc" ? "precio de " + sym + " en US$, calculado con el CEDEAR (× ratio ÷ CCL)" : kind === "usd" ? "precio en US$" : "en dólar MEP";
+    var v = { kind: kind, sym: sym, label: label, series: out };
+    if (VCACHE) VCACHE.set(prices, { fx: fx, org: org, a: a, ops: state.ops, v: v });
+    return v;
+  }
+  function splitAdj(state, id) {
+    var assets = state.assets || {}, out = [];
+    (state.ops || []).forEach(function (o) { if (o && o.type === "split" && num(o.factor) > 0 && num(o.factor) !== 1 && (o.assetId === id || canonId(assets, o.assetId) === id)) out.push([o.date, num(o.factor)]); });
+    return out.length ? out.sort(function (x, y) { return x[0] < y[0] ? -1 : 1; }) : null;
+  }
+  var USD_VIEW = { priceCurrency: "USD_MEP" }; // la serie de vista ya está en dólares: sin conversión
+  function variationView(state, id, from, to) {
+    var vs = viewSeries(state, id), r = variation(vs.series, USD_VIEW, state.fx, from, to);
+    r.kind = vs.kind; r.sym = vs.sym;
+    if (r.reason && /dólar MEP/.test(r.reason) && vs.kind !== "mep") r.reason = "Falta el precio de una de las fechas";
+    return r;
+  }
+  // Variación de la vista desde una fecha (misma regla que priceChangeSince, pero con el precio del activo de origen).
+  function viewChangeSince(state, assetId, from, to) {
+    if (!(state.assets || {})[assetId] || !from) return null;
+    var vs = viewSeries(state, assetId), series = vs.series;
+    if (!Object.keys(series).length) return null;
+    var p0 = priceNear(series, from, 7) || (function () { var ks = Object.keys(series).filter(function (d) { return d >= from && daysBetween(from, d) <= 7; }).sort(); return ks.length ? priceAt(series, ks[0]) : null; })();
+    var p1 = priceAt(series, to || "9999-12-31");
+    if (!p0 || !p1 || p1.date <= p0.date || !(p0.p > 0)) return null;
+    return { from: { date: p0.date, v: p0.p }, to: { date: p1.date, v: p1.p }, pct: p1.p / p0.p - 1, kind: vs.kind, sym: vs.sym };
+  }
+  // Precio de una operación expresado como la vista (para marcar compras y ventas en el gráfico del activo).
+  function opViewPrice(state, op) {
+    var id = op.assetId, a = (state.assets || {})[id] || {}, vs = viewSeries(state, id), fx = { mep: num(op.fxMep), ccl: num(op.fxCcl) };
+    if (!(fx.mep > 0) || !(fx.ccl > 0)) { var f = fxAt(state.fx || {}, op.date); if (f) { if (!(fx.mep > 0)) fx.mep = f.mep; if (!(fx.ccl > 0)) fx.ccl = f.ccl; } }
+    var p = num(op.price) / mergeFactor(state.assets || {}, id);
+    if (!isNum(p)) return null;
+    if (vs.kind === "origen" || vs.kind === "calc") {
+      var ratio = num(a.ratio) > 0 ? num(a.ratio) : null;
+      if (!ratio) return null;
+      var adj = state.adj && state.adj[id], r = ratio / ratioFactorAt(adj, op.date); // ratio vigente en esa fecha
+      if (op.currency === "ARS") return fx.ccl > 0 ? p * r / fx.ccl : null;
+      if (op.currency === "USD_MEP") return fx.ccl > 0 && fx.mep > 0 ? p * r * fx.mep / fx.ccl : null;
+      if (op.currency === "USD_CABLE") return p * r;
+      return null;
+    }
+    if (vs.kind === "usd" && op.currency === "USD_CABLE") return p;
+    return toUSD(p, op.currency, fx);
+  }
+
+  /* Rendimiento "como Balanz": (valor − costo) ÷ costo de la posición abierta, pasado a anual en forma simple con los
+     días promedio de tenencia (cada compra pesa por su monto en US$). Las ventas, con PPP, sacan de todas las compras
+     por igual: no cambian el promedio. Si la posición se cerró y se volvió a abrir, cuentan solo las compras nuevas. */
+  function holdingDays(state, id, asOf) {
+    var st = unify(state), assets = st.assets || {}, cid = canonId(assets, id);
+    var ops = sortOps((st.ops || []).filter(function (o) { return o.assetId === cid && o.date <= asOf; }));
+    var qty = 0, lots = [];
+    ops.forEach(function (o) {
+      var q = num(o.qty) || 0;
+      if (o.type === "buy" || o.type === "opening") { var w = opFlowUSD(o, assets); if (qty <= EPS) lots = []; qty += q; if (w > 0) lots.push({ date: o.date, w: w }); }
+      else if (o.type === "sell") { qty -= q; if (qty <= EPS) { qty = 0; lots = []; } }
+      else if (o.type === "split") { var f = num(o.factor); if (f > 0) qty *= f; }
+    });
+    if (qty <= EPS || !lots.length) return null;
+    var W = 0, S = 0;
+    lots.forEach(function (l) { W += l.w; S += l.w * daysBetween(l.date, asOf); });
+    return W > 0 ? { days: S / W, first: lots[0].date, lots: lots.length } : null;
+  }
+  function simpleAnnual(valueUSD, costUSD, days) {
+    if (!(costUSD > 0) || !isNum(valueUSD) || !(days > 0)) return null;
+    var r = valueUSD / costUSD - 1;
+    return { ret: r, tna: r * 365 / days, days: days };
+  }
+
   // Movimientos de un período (from exclusivo, to inclusivo): cantidad y monto en US$ MEP por tipo de operación.
   function periodFlows(state, from, to) {
     state = unify(state);
@@ -1208,7 +1367,7 @@
     addDays: addDays, addMonths: addMonths, REF_KEYS: REF_KEYS, REF_LABEL: REF_LABEL, REF_SHORT: REF_SHORT, refDates: refDates,
     priceNear: priceNear, priceInMep: priceInMep, variation: variation, variations: variations, opFlowUSD: opFlowUSD,
     EM_BLOCK: EM_BLOCK, EM_SUB_AR: EM_SUB_AR, EM_SUB_GL: EM_SUB_GL, emSubOf: emSubOf, normBlock: normBlock,
-    valueAt: valueAt, periodReturn: periodReturn, qualityCheck: qualityCheck, qualityAll: qualityAll, findDuplicate: findDuplicate, priceChangeSince: priceChangeSince, periodFlows: periodFlows, IPS_CEILINGS: IPS_CEILINGS, IPS_SOURCE: IPS_SOURCE, ipsBlockOf: ipsBlockOf, ipsCheck: ipsCheck, simulateMoves: simulateMoves, annualReport: annualReport, ceilingLabel: ceilingLabel, bondFlows: bondFlows, residualFactor: residualFactor, maturity: maturity, bondYield: bondYield, expectedPayments: expectedPayments, missingCollections: missingCollections, seriesReturn: seriesReturn, benchReturns: benchReturns, IPS_BENCH: IPS_BENCH, evolution: evolution, evolutionDaily: evolutionDaily, periodSummary: periodSummary, evolutionStats: evolutionStats, historyPlan: historyPlan, weekFriday: weekFriday, SCHED_TZ: SCHED_TZ, DOW_NAMES: DOW_NAMES, parseHHMM: parseHHMM, schedValid: schedValid, schedCron: schedCron, schedOccurrences: schedOccurrences, schedNext: schedNext, schedPrev: schedPrev, schedLabel: schedLabel, schedMissed: schedMissed
+    valueAt: valueAt, periodReturn: periodReturn, qualityCheck: qualityCheck, qualityAll: qualityAll, findDuplicate: findDuplicate, priceChangeSince: priceChangeSince, spikeDates: spikeDates, ratioFactorAt: ratioFactorAt, cleanSeries: cleanSeries, viewSeries: viewSeries, variationView: variationView, viewChangeSince: viewChangeSince, opViewPrice: opViewPrice, holdingDays: holdingDays, simpleAnnual: simpleAnnual, periodFlows: periodFlows, IPS_CEILINGS: IPS_CEILINGS, IPS_SOURCE: IPS_SOURCE, ipsBlockOf: ipsBlockOf, ipsCheck: ipsCheck, simulateMoves: simulateMoves, annualReport: annualReport, ceilingLabel: ceilingLabel, bondFlows: bondFlows, residualFactor: residualFactor, maturity: maturity, bondYield: bondYield, expectedPayments: expectedPayments, missingCollections: missingCollections, seriesReturn: seriesReturn, benchReturns: benchReturns, IPS_BENCH: IPS_BENCH, evolution: evolution, evolutionDaily: evolutionDaily, periodSummary: periodSummary, evolutionStats: evolutionStats, historyPlan: historyPlan, weekFriday: weekFriday, SCHED_TZ: SCHED_TZ, DOW_NAMES: DOW_NAMES, parseHHMM: parseHHMM, schedValid: schedValid, schedCron: schedCron, schedOccurrences: schedOccurrences, schedNext: schedNext, schedPrev: schedPrev, schedLabel: schedLabel, schedMissed: schedMissed
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Engine = api;

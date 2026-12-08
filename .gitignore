@@ -4,3 +4,4 @@ __pycache__/
 *.local.*
 backup*/
 docs/
+test/shots14/

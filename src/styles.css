@@ -342,6 +342,13 @@ td.hc{padding:5px 6px}
 .vc-chip small{font:600 11px var(--f-body);color:var(--ink3)}
 .vc-chip.sel small{color:var(--accent)}
 .vc-chip .heat{min-width:0;width:100%;text-align:center;padding:4px 2px;font-size:12px}
+.vc-btns{grid-template-columns:repeat(6,minmax(0,1fr));padding:0;max-width:680px;margin-bottom:6px}
+.vc-btns .vc-chip{font:inherit;color:inherit;background:none;border:1.5px solid transparent;border-radius:9px;padding:3px;cursor:pointer}
+.vc-btns .vc-chip:hover{border-color:var(--rule2)}
+.vc-btns .vc-chip[aria-pressed="true"]{border-color:var(--accent)}
+.vc-btns .vc-chip[aria-pressed="true"] small{color:var(--accent)}
+.k .ks2{display:block;margin-top:3px}
+@media (max-width:700px){.vc-btns{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}}
 @media (max-width:700px){.vtable{display:none}.vcards{display:block}}
 /* ================= Etapa 3 ================= */
 textarea{width:100%;background:var(--surface);border:1px solid var(--rule2);border-radius:var(--r-sm);padding:9px 11px;color:var(--ink);resize:vertical;min-width:0}

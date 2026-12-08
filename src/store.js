@@ -63,9 +63,9 @@
     }, onErr("ops"));
 
     db.collection("prices").onSnapshot(function (q) {
-      var m = {}, meta = {};
-      q.docs.forEach(function (d) { var x = d.data(); m[d.id] = (x && x.series) || {}; meta[d.id] = (x && x.meta) || null; });
-      self.state.prices = m; self.state.priceMeta = meta; self.ready.prices = true; self._emit();
+      var m = {}, meta = {}, org = {}, adj = {};
+      q.docs.forEach(function (d) { var x = d.data(); m[d.id] = (x && x.series) || {}; meta[d.id] = (x && x.meta) || null; if (x && x.origin) org[d.id] = x.origin; if (x && x.adj) adj[d.id] = x.adj; });
+      self.state.prices = m; self.state.priceMeta = meta; self.state.origin = org; self.state.adj = adj; self.ready.prices = true; self._emit();
     }, onErr("prices"));
 
     db.collection("bench").onSnapshot(function (q) {

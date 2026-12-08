@@ -1024,7 +1024,7 @@
   var GUIDE = [
     ["inicio", "Inicio", "Lo importante de un vistazo: valor total en dólar MEP, resultado, cómo te fue esta semana contra SPY y el benchmark del IPS, avisos (precios viejos, techos del IPS superados, operaciones para revisar) y el resumen del período escrito con IA a partir de los números de la app."],
     ["cartera", "Cartera", "Tus posiciones abiertas con cantidad, precio promedio de compra (PPP), precio, valor, resultado y peso. Tocá una fila para ver el detalle por broker. Abajo están las posiciones cerradas con su resultado final y el acceso a la revisión post-venta."],
-    ["variaciones", "Variaciones", "Cuánto se movió el PRECIO de cada activo en 1 semana, 1 mes, 3 meses, en el año y en 12 meses, medido en dólar MEP. No es tu ganancia: si compraste a mitad del período tu resultado es otro (ese está en Cartera). Una celda vacía significa que falta un cierre o el dólar de esa fecha, nunca 0%."],
+    ["variaciones", "Variaciones", "Cuánto se movió el PRECIO de cada activo en 1 semana, 1 mes, 3 meses, en el año y en 12 meses: los CEDEARs con el precio del activo de origen en EE.UU. (US$), para compararlo con cualquier gráfico; el resto en dólar MEP. No es tu ganancia: si compraste a mitad del período tu resultado es otro (ese está en Cartera). Una celda vacía significa que falta un cierre o el dólar de esa fecha, nunca 0%."],
     ["evolucion", "Evolución", "El rendimiento de lo invertido por el método Dietz modificado (no depende de que cargues el efectivo), comparado con SPY y con el benchmark del IPS (55% ACWI, 35% AGG, 10% oro), el gráfico del valor contra lo aportado y qué activo explicó cada suba o baja."],
     ["rentafija", "Renta fija", "Bonos, ONs y letras: TIR al último precio, vencimiento, capital que queda sin amortizar y cobros de los próximos 12 meses. Pegá una vez el flujo de fondos de cada bono (desde el broker o bonistas) y la app avisa los cupones o amortizaciones que debieron cobrarse y no cargaste."],
     ["asistente", "Asistente", "Preguntale a Claude sobre tu cartera. Responde solo con números que calcula la app (tiene herramientas para buscar operaciones, rendimientos, renta fija, IPS, noticias y tesis), no recomienda comprar ni vender y no reemplaza a un asesor."],
@@ -1093,10 +1093,19 @@
     var col = v >= 0 ? "var(--up)" : "var(--dn)";
     return "background:color-mix(in srgb," + col + " " + pct + "%,var(--surface));color:var(--ink)";
   }
-  function saveUi() { lsSet({ v: Object.assign({}, S.ui.v, { open: {} }), evo: S.ui.evo, home: S.ui.home || SAVED.home, tmRange: S.ui.tmRange || SAVED.tmRange }); }
+  function saveUi() { lsSet({ v: Object.assign({}, S.ui.v, { open: {} }), evo: S.ui.evo, home: S.ui.home || SAVED.home, tmRange: S.ui.tmRange || SAVED.tmRange, assetKey: SAVED.assetKey, assetCmp: S.ui.assetCmp || SAVED.assetCmp }); }
+  // Último precio en la vista: CEDEARs con el precio de origen en US$ (y su símbolo); el resto, su precio propio.
+  function viewPriceTxt(r) {
+    if ((r.kind === "origen" || r.kind === "calc") && r.viewNow) return fUSD(r.viewNow.p, { dec: 2 });
+    return r.now ? fMoney(r.now.p, r.asset.priceCurrency || "ARS") : "—";
+  }
+  function viewPriceCell(r) {
+    if ((r.kind === "origen" || r.kind === "calc") && r.viewNow) return fUSD(r.viewNow.p, { dec: 2 }) + '<span class="age">' + esc(r.sym || "") + (r.kind === "calc" ? " calc." : "") + " · " + fDateS(r.viewNow.date) + "</span>";
+    return r.now ? fMoney(r.now.p, r.asset.priceCurrency || "ARS") + '<span class="age">' + fDateS(r.now.date) + "</span>" : "—";
+  }
   function vVariaciones() {
     var st = store.state, u = S.ui.v, c = S.calc;
-    var h = ph("Variaciones", "Cuánto se movió el precio de cada activo que tenés, medido en dólar MEP. No es tu resultado: tu ganancia está en Cartera.");
+    var h = ph("Variaciones", "Cuánto se movió el precio de cada activo que tenés: los CEDEARs con el precio del activo de origen en EE.UU. (US$), el resto en dólar MEP. No es tu resultado: tu ganancia está en Cartera.");
     if (!c.positions.length) return h + '<div class="empty"><h2>Sin posiciones todavía</h2><p>Cuando cargues tus tenencias y actualices precios, acá vas a ver cuánto se movió cada activo en la semana, el mes, 3 meses, el año y 12 meses.</p></div>';
     var V = E.variations(st, c.positions.map(function (p) { return p.assetId; }), today());
     var held = {}; c.positions.forEach(function (p) { held[p.assetId] = p; });
@@ -1152,14 +1161,16 @@
     rows.forEach(function (r) {
       var open = !!u.open[r.id];
       h += '<tr class="row" data-act="v-open" data-id="' + esc(r.id) + '"><td><button type="button" class="rowbtn tk" data-act="v-open" data-id="' + esc(r.id) + '" aria-expanded="' + open + '" aria-label="' + esc(r.id) + ': ' + (open ? "ocultar" : "ver") + ' los precios"> ' + esc(r.id) + "</button> " + typeTag(r.asset) + '<span class="sub">' + esc(r.asset.name || "") + "</span></td>" +
-        '<td class="num">' + (r.now ? fMoney(r.now.p, r.asset.priceCurrency || "ARS") + '<span class="age">' + fDateS(r.now.date) + "</span>" : "—") + "</td>" +
+        '<td class="num">' + viewPriceCell(r) + "</td>" +
         E.REF_KEYS.map(function (k) { var x = r.v[k]; return '<td class="hc">' + (isNum(x.pct) ? '<span class="heat" style="' + heatStyle(x.pct) + '">' + fPct(x.pct) + "</span>" : '<span class="heat na" title="' + esc(x.reason || "") + '">—</span>') + "</td>"; }).join("") + "</tr>";
       if (open) {
         h += '<tr class="detail"><td colspan="7"><div class="vdet">' + E.REF_KEYS.map(function (k) {
           var x = r.v[k];
           if (!isNum(x.pct)) return "<div><b>" + E.REF_LABEL[k] + "</b><span>" + esc(x.reason || "Sin dato") + "</span></div>";
-          var f = x.from, t = x.to, ccy = r.asset.priceCurrency || "ARS";
-          var line = function (z) { return fDate(z.date) + ": " + fMoney(z.p, ccy) + (z.k && z.k !== 1 ? " (ajustado por cambio de ratio ÷" + fNum(z.k, 2) + ")" : "") + (z.mep ? " · MEP " + fNum(z.mep, 2) : "") + " = " + fUSD(z.v, { dec: 4 }); };
+          var ccy = r.asset.priceCurrency || "ARS";
+          if (r.kind === "mep") { var xm = E.variation(st.prices[r.id], r.asset, st.fx, V.refs[k], today()); if (isNum(xm.pct)) x = xm; } // detalle con el precio propio y su MEP
+          var f = x.from, t = x.to;
+          var line = function (z) { return r.kind !== "mep" ? fDate(z.date) + ": " + fUSD(z.v, { dec: Math.abs(z.v) < 10 ? 4 : 2 }) + " (" + esc(r.sym || r.id) + ")" : fDate(z.date) + ": " + fMoney(z.p, ccy) + (z.k && z.k !== 1 ? " (ajustado por cambio de ratio ÷" + fNum(z.k, 2) + ")" : "") + (z.mep ? " · MEP " + fNum(z.mep, 2) : "") + " = " + fUSD(z.v, { dec: 4 }); };
           return "<div><b>" + E.REF_LABEL[k] + ' · <span class="' + cls(x.pct) + '">' + fPct(x.pct) + "</span></b><span>Desde " + line(f) + "<br>Hasta " + line(t) + "</span></div>";
         }).join("") + '</div><div style="margin-top:10px"><button type="button" class="btn sec small" data-act="open-asset" data-id="' + esc(r.id) + '">Ver ficha de ' + esc(r.id) + "</button></div></td></tr>";
       }
@@ -1168,13 +1179,13 @@
     // Tarjetas para celular
     h += '<ul class="vcards">' + rows.map(function (r) {
       var open = !!u.open[r.id];
-      return '<li class="vcard"><button type="button" class="vc-head" data-act="v-open" data-id="' + esc(r.id) + '" aria-expanded="' + open + '"><span class="pc-l"><span class="tk">' + esc(r.id) + "</span> " + typeTag(r.asset) + '<span class="sub">' + esc(r.asset.name || "") + '</span></span><span class="pc-r num">' + (r.now ? fMoney(r.now.p, r.asset.priceCurrency || "ARS") + '<span class="dim">' + fDateS(r.now.date) + "</span>" : "—") + "</span></button>" +
+      return '<li class="vcard"><button type="button" class="vc-head" data-act="v-open" data-id="' + esc(r.id) + '" aria-expanded="' + open + '"><span class="pc-l"><span class="tk">' + esc(r.id) + "</span> " + typeTag(r.asset) + '<span class="sub">' + esc(r.asset.name || "") + '</span></span><span class="pc-r num">' + (r.now ? viewPriceTxt(r) + '<span class="dim">' + fDateS(r.now.date) + "</span>" : "—") + "</span></button>" +
         '<div class="vc-chips">' + E.REF_KEYS.map(function (k) { var x = r.v[k]; return '<span class="vc-chip' + (k === rk ? " sel" : "") + '"><small>' + E.REF_SHORT[k] + "</small>" + (isNum(x.pct) ? '<span class="heat" style="' + heatStyle(x.pct) + '">' + fPct(x.pct) + "</span>" : '<span class="heat na">—</span>') + "</span>"; }).join("") + "</div>" +
-        (open ? '<div class="pc-det">' + E.REF_KEYS.map(function (k) { var x = r.v[k]; return '<p style="margin:6px 0;font-size:13px"><b>' + E.REF_LABEL[k] + ":</b> " + (isNum(x.pct) ? fDate(x.from.date) + " → " + fDate(x.to.date) + (x.from.k !== 1 ? " (ajustado por cambio de ratio)" : "") : esc(x.reason || "Sin dato")) + "</p>"; }).join("") + "</div>" : "") + "</li>";
+        (open ? '<div class="pc-det">' + E.REF_KEYS.map(function (k) { var x = r.v[k]; return '<p style="margin:6px 0;font-size:13px"><b>' + E.REF_LABEL[k] + ":</b> " + (isNum(x.pct) ? fDate(x.from.date) + " → " + fDate(x.to.date) + (r.kind === "mep" && x.from.k !== 1 ? " (ajustado por cambio de ratio)" : "") : esc(x.reason || "Sin dato")) + "</p>"; }).join("") + "</div>" : "") + "</li>";
     }).join("") + "</ul>";
     if (!rows.length) h += '<p class="dim">Ningún activo cumple el filtro en este período.</p>';
     if (noData) h += '<p class="note">' + noData + " activo" + (noData === 1 ? "" : "s") + " sin dato para " + E.REF_LABEL[rk].toLowerCase() + ". Tocá “Actualizar precios” para completar los cierres de referencia; pasá el cursor por el guion para ver el motivo.</p>";
-    h += '<p class="note">Cada variación compara el cierre más cercano a la fecha de referencia con el último cierre, los dos pasados a dólares con el MEP de su propia fecha. Si un CEDEAR cambió de ratio en el período, el precio viejo se ajusta. Tocá una fila para ver los dos precios usados.</p>';
+    h += '<p class="note">Cada variación compara el cierre más cercano a la fecha de referencia con el último cierre. CEDEARs: precio del activo de origen en EE.UU. (Yahoo, ajustado por splits); si no está, CEDEAR × ratio ÷ CCL (“calculado”). Resto: precio pasado a dólares con el MEP de su propia fecha. Así se puede comparar con cualquier gráfico del activo; tu resultado (en Cartera) sale del precio del CEDEAR en pesos. Tocá una fila para ver los dos precios usados.</p>';
     return h;
   }
 
@@ -1494,9 +1505,9 @@
     var y0 = (2 + 20 * (1 - (vals[0] - lo) / (hi - lo))).toFixed(1);
     return '<svg class="spark" viewBox="0 0 80 24" aria-hidden="true"><line x1="2" x2="78" y1="' + y0 + '" y2="' + y0 + '" stroke="var(--rule2)" stroke-dasharray="2 3"/><path d="' + d + '" fill="none" stroke="' + (up ? "var(--up)" : "var(--dn)") + '" stroke-width="1.6" stroke-linejoin="round"/></svg>';
   }
-  function priceSeriesMep(id, from, to) {
-    var st = store.state, a = st.assets[id], s = st.prices[id] || {};
-    return Object.keys(s).filter(function (d) { return d >= from && d <= to; }).sort().map(function (d) { var p = E.priceAt(s, d), m = p && E.priceInMep(p, a, st.fx); return m ? m.v : null; }).filter(isNum);
+  function priceSeriesView(id, from, to) {
+    var s = E.viewSeries(store.state, id).series;
+    return Object.keys(s).filter(function (d) { return d >= from && d <= to; }).sort().map(function (d) { return s[d].p; }).filter(isNum);
   }
 
   /* ================= INICIO: cómo se movió la cartera ================= */
@@ -1538,16 +1549,17 @@
   function homeMovers(from, to) {
     var st = store.state, c = S.calc;
     var rows = c.positions.map(function (p) {
-      var ch = E.priceChangeSince(st, p.assetId, from, to);
+      // % del precio del activo (CEDEARs: el de origen); lo ganado, con el precio propio en dólar MEP sobre la tenencia de hoy
+      var ch = E.viewChangeSince(st, p.assetId, from, to), hm = E.priceChangeSince(st, p.assetId, from, to);
       if (!ch || !isNum(ch.pct)) return null;
-      return { id: p.assetId, pct: ch.pct, usd: isNum(p.valueUSD) ? p.valueUSD - p.valueUSD / (1 + ch.pct) : null, spark: priceSeriesMep(p.assetId, ch.from.date, to) };
+      return { id: p.assetId, pct: ch.pct, usd: hm && isNum(hm.pct) && isNum(p.valueUSD) ? p.valueUSD - p.valueUSD / (1 + hm.pct) : null, spark: priceSeriesView(p.assetId, ch.from.date, to) };
     }).filter(Boolean);
     if (!rows.length) return "";
     var ups = rows.filter(function (r) { return r.pct > 0; }).sort(function (a, b) { return b.pct - a.pct; }).slice(0, 5);
     var dns = rows.filter(function (r) { return r.pct < 0; }).sort(function (a, b) { return a.pct - b.pct; }).slice(0, 5);
     var li = function (r) { return '<li><button type="button" class="mvrow" data-act="open-asset" data-id="' + esc(r.id) + '"><b class="tk">' + esc(r.id) + "</b>" + sparkSvg(r.spark, r.pct >= 0) + '<span class="num ' + cls(r.pct) + '">' + fPct(r.pct) + '</span><span class="num dim mvusd">' + (isNum(r.usd) ? "(" + fUSD(r.usd, { sign: true, dec: 0 }) + ")" : "") + "</span></button></li>"; };
     return '<div class="movers hm"><div class="mv"><h3>Más subieron</h3>' + (ups.length ? "<ol>" + ups.map(li).join("") + "</ol>" : '<p class="dim" style="margin:0">Ninguno subió.</p>') + '</div><div class="mv dn"><h3>Más bajaron</h3>' + (dns.length ? "<ol>" + dns.map(li).join("") + "</ol>" : '<p class="dim" style="margin:0">Ninguno bajó.</p>') + "</div></div>" +
-      '<p class="note" style="margin-top:-6px">Variación del precio en dólar MEP en el período; entre paréntesis, cuánto ganó o perdió en US$ lo que tenés hoy de cada activo. Todos los activos están en <button type="button" class="linkish" data-nav="variaciones">Variaciones</button>.</p>';
+      '<p class="note" style="margin-top:-6px">Variación del precio en el período (para los CEDEARs, el del activo de origen en EE.UU. en US$; para el resto, en dólar MEP); entre paréntesis, cuánto ganó o perdió en US$ lo que tenés hoy de cada activo. Todos los activos están en <button type="button" class="linkish" data-nav="variaciones">Variaciones</button>.</p>';
   }
 
   /* ================= CARTERA › RESUMEN ================= */
@@ -1609,7 +1621,7 @@
     }).join("");
     return '<div class="panel"><div class="tm-head"><h3>Mapa de la cartera</h3><div class="chips" role="group" aria-label="Variación de">' + TM_RANGES.map(function (r) { return '<button type="button" class="chip" data-act="tm-range" data-v="' + r[0] + '" aria-pressed="' + (rk === r[0]) + '">' + r[1] + "</button>"; }).join("") + "</div></div>" +
       '<svg class="treemap" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Mapa de la cartera: tamaño según el peso de cada activo, color según la variación del precio">' + g + "</svg>" +
-      '<p class="note" style="margin:8px 0 0">Tamaño: peso en la cartera. Color: variación del precio en dólar MEP desde el ' + fDate(refs[rk]) + ' (verde sube, rojo baja; más intenso, más movimiento; gris sin dato). Tocá un activo para ver su ficha.</p></div>';
+      '<p class="note" style="margin:8px 0 0">Tamaño: peso en la cartera. Color: variación del precio desde el ' + fDate(refs[rk]) + ' (CEDEARs: activo de origen en US$; resto: dólar MEP; verde sube, rojo baja; más intenso, más movimiento; gris sin dato). Tocá un activo para ver su ficha.</p></div>';
   }
   function vResumen() {
     var c = S.calc, st = store.state;
@@ -1755,18 +1767,26 @@
       kpi(held ? "Valor actual" : "Posición cerrada", held ? fUSD(s.valueUSD) : fDate(s.closedDate), "", held ? fQty(s.qty) + (isBond(a) ? " nominales" : "") + (pr ? " × " + fMoney(pr.p, ccy) + " (" + fDateS(pr.date) + ")" : " · sin precio") : "Vendida por completo", "teal") +
       kpi("Resultado total", fUSD(s.totalUSD, { sign: true }), cls(s.totalUSD), (isNum(pct) ? fPct(pct) + " sobre lo invertido · " : "") + "incluye rentas", "violet") +
       kpi(held ? "No realizado" : "Realizado", held ? fUSD(s.unrealizedUSD, { sign: true }) : fUSD(s.realizedUSD, { sign: true }), cls(held ? s.unrealizedUSD : s.realizedUSD), held ? "Realizado " + fUSD(s.realizedUSD, { sign: true }) + " · rentas " + fUSD(s.incomeUSD) : "Rentas " + fUSD(s.incomeUSD), "amber") +
-      kpi("Tu rendimiento anual", s.daysHeld > 30 && isNum(s.xirr) ? fPct(s.xirr) : "—", cls(s.xirr), (s.daysHeld != null ? "TIR de tus flujos · " + s.daysHeld + " días desde " + fDate(s.firstDate) : ""), "green") + "</div>";
-    // variaciones
-    var V = E.variations(st, [id], today()).rows[0];
-    if (pr) h += '<div class="sec-title"><h2>Variación del precio</h2><small>en dólar MEP</small></div><div class="vc-chips" style="padding:0;max-width:560px">' + E.REF_KEYS.map(function (k) { var x = V.v[k]; return '<span class="vc-chip"><small>' + E.REF_LABEL[k] + "</small>" + (isNum(x.pct) ? '<span class="heat" style="' + heatStyle(x.pct) + '">' + fPct(x.pct) + "</span>" : '<span class="heat na" title="' + esc(x.reason || "") + '">—</span>') + "</span>"; }).join("") + "</div>";
-    // gráfico de precio en MEP con compras y ventas
-    var pts = Object.keys(st.prices[id] || {}).sort().map(function (d) { var p = E.priceAt(st.prices[id], d); var m = p && E.priceInMep(p, a, st.fx); return m ? { date: d, v: m.v } : null; }).filter(Boolean);
+      kpi("Tu rendimiento anual", s.daysHeld > 30 && isNum(s.xirr) ? fPct(s.xirr) : "—", cls(s.xirr), (s.daysHeld != null ? "TIR de tus flujos · " + s.daysHeld + " días desde " + fDate(s.firstDate) : "") + simpleAnnualTxt(id, s), "green") + "</div>";
+    // variaciones del precio (CEDEARs: activo de origen en US$); cada recuadro elige el período del gráfico
+    var V = E.variations(st, [id], today()).rows[0], vs = E.viewSeries(st, id), ar = assetRangeOf(id);
+    var pts = Object.keys(vs.series).sort().map(function (d) { return { date: d, v: vs.series[d].p }; });
+    if (pts.length) {
+      var allPct = pts.length >= 2 ? pts[pts.length - 1].v / pts[0].v - 1 : null;
+      h += '<div class="sec-title"><h2>Variación del precio</h2><small>' + esc(V.label) + "</small></div>" +
+        '<div class="vc-chips vc-btns" role="group" aria-label="Período del gráfico">' + E.REF_KEYS.map(function (k) { var x = V.v[k]; return '<button type="button" class="vc-chip" data-act="asset-range" data-v="' + k + '" aria-pressed="' + (ar.key === k) + '"' + (isNum(x.pct) ? "" : ' title="' + esc(x.reason || "") + '"') + "><small>" + E.REF_LABEL[k] + "</small>" + (isNum(x.pct) ? '<span class="heat" style="' + heatStyle(x.pct) + '">' + fPct(x.pct) + "</span>" : '<span class="heat na">—</span>') + "</button>"; }).join("") +
+        '<button type="button" class="vc-chip" data-act="asset-range" data-v="all" aria-pressed="' + (ar.key === "all") + '"><small>Todo</small>' + (isNum(allPct) ? '<span class="heat" style="' + heatStyle(allPct) + '">' + fPct(allPct) + "</span>" : '<span class="heat na">—</span>') + "</button></div>";
+    }
     if (pts.length >= 2) {
       var marks = st.ops.filter(function (o) { return inGroup(id)(o) && (o.type === "buy" || o.type === "sell" || o.type === "opening") && o.date >= pts[0].date; }).map(function (o) {
-        var u = E.toUSD(o.price / E.mergeFactor(st.assets, o.assetId), o.currency, { mep: o.fxMep, ccl: o.fxCcl }); return u === null ? null : { date: o.date, v: u, sell: o.type === "sell" };
+        var u = E.opViewPrice(st, Object.assign({}, o, { assetId: id, price: o.price / E.mergeFactor(st.assets, o.assetId) })); return isNum(u) ? { date: o.date, v: u, sell: o.type === "sell" } : null;
       }).filter(Boolean);
-      h += '<div class="sec-title"><h2>Precio en dólar MEP</h2><small>' + pts.length + " cierres guardados</small></div>" +
-        '<div class="chartbox"><div class="legend"><span><i style="background:var(--line-port)"></i>Precio por ' + (isBond(a) ? "100 nominales" : "unidad") + ' · <b>' + fUSD(pts[pts.length - 1].v, { dec: 4 }) + "</b></span>" + (marks.length ? '<span><i style="background:var(--up);height:8px;width:8px;border-radius:50%"></i>Compra</span><span><i style="background:var(--dn);height:8px;width:8px;border-radius:50%"></i>Venta</span>' : "") + "</div>" + assetChart(id, pts, marks) + "</div>";
+      var cmp = assetCmp(), unit = isBond(a) ? "100 nominales" : "unidad";
+      var ttl = vs.kind === "origen" ? "Precio de " + esc(vs.sym) + " en EE.UU. (US$)" : vs.kind === "calc" ? "Precio de " + esc(vs.sym) + " en US$ (calculado)" : vs.kind === "usd" ? "Precio en US$" : "Precio en dólar MEP";
+      h += '<div class="sec-title"><h2>' + ttl + '</h2><div class="chips" role="group" aria-label="Comparar con"><button type="button" class="chip" data-act="asset-cmp" data-v="spy" aria-pressed="' + !!cmp.spy + '">S&amp;P 500</button><button type="button" class="chip" data-act="asset-cmp" data-v="ips" aria-pressed="' + !!cmp.ips + '">Benchmark IPS</button></div></div>' +
+        '<div class="chartbox">' + assetChart(id, pts, marks, { unit: unit, cmp: cmp, sym: vs.kind === "origen" || vs.kind === "calc" ? vs.sym : id }) + "</div>" +
+        (vs.kind === "origen" ? '<p class="note">Precio de ' + esc(vs.sym) + " en la bolsa de EE.UU. (Yahoo Finance, ajustado por splits), para compararlo con cualquier gráfico del activo. El valor y tu resultado salen del precio del CEDEAR en pesos al dólar MEP, así que pueden moverse distinto por la brecha entre MEP y CCL.</p>"
+          : vs.kind === "calc" ? '<p class="note">No hay precio de ' + esc(vs.sym) + " en EE.UU. en el paquete de precios: se calcula con el CEDEAR × ratio (" + esc(a.ratio) + ") ÷ dólar CCL de cada día.</p>" : "");
     }
     // por broker
     if (held) {
@@ -1786,16 +1806,50 @@
     return h;
   }
 
-  function assetChart(id, pts, marks) {
-    var ar = S.ui.assetRange && S.ui.assetRange.id === id ? S.ui.assetRange : null;
-    var view = ar ? pts.filter(function (p) { return p.date >= ar.from && p.date <= ar.to; }) : pts;
-    if (view.length < 2) view = pts;
-    var mk = marks.filter(function (m) { return m.date >= view[0].date && m.date <= view[view.length - 1].date; });
-    var dec = view[view.length - 1].v < 10 ? 2 : 0;
-    return (ar ? '<p style="margin:0 0 6px 6px"><button type="button" class="btn ghost small" data-act="asset-range-all">Ver toda la historia</button></p>' : "") +
-      tChart({ id: "asset", pts: view, h: 240, series: [{ k: "v", label: "Precio", color: "var(--line-port)", width: 2 }], dots: view.length <= 90, marks: mk, aria: "Precio en dólar MEP",
-        fmtY: function (v) { return nf(v, dec); }, fmtTip: function (v) { return fUSD(v, { dec: 4 }); },
-        full: pts.length > 20 ? pts : null, from: view[0].date, to: view[view.length - 1].date, brush: true, onRange: function (f, t) { S.ui.assetRange = { id: id, from: f, to: t }; render(); } });
+  // Período y comparación del gráfico del activo: recuadros de variación (1S…1A, Todo), minimapa (personalizado) y S&P 500 / benchmark.
+  // Rendimiento "como Balanz": (valor − costo) ÷ costo, anualizado en forma simple con los días promedio de tenencia.
+  function simpleAnnualTxt(id, s) {
+    if (!s || !(s.qty > 1e-9)) return "";
+    var hd = E.holdingDays(store.state, id, today()), sa = hd ? E.simpleAnnual(s.valueUSD, s.costUSD, hd.days) : null;
+    return sa ? '<span class="ks2">Simple, como Balanz: <b class="' + cls(sa.tna) + '">' + fPct(sa.tna) + "</b> (" + fPct(sa.ret) + " en " + Math.round(sa.days) + " días promedio de tenencia)</span>" : "";
+  }
+  function assetRangeOf(id) { var r = S.ui.assetRange; return r && r.id === id ? r : { id: id, key: SAVED.assetKey || "all" }; }
+  function assetCmp() { return S.ui.assetCmp || (S.ui.assetCmp = Object.assign({ spy: false, ips: false }, SAVED.assetCmp || {})); }
+  function benchIdx(t, d) { var r = E.priceAt((store.state.bench || {})[t], d); return r && E.daysBetween(r.date, d) <= 7 ? r.p : null; }
+  function assetChart(id, pts, marks, o) {
+    var ar = assetRangeOf(id), t = today(), from = null, to = t;
+    if (ar.key === "custom") { from = ar.from; to = ar.to; } else if (ar.key !== "all") from = E.refDates(t)[ar.key];
+    var view = from ? pts.filter(function (p) { return p.date >= from && p.date <= to; }) : pts;
+    if (from) { var prev = pts.filter(function (p) { return p.date < from; }).slice(-1); if (prev.length && (!view.length || view[0].date > from)) view = prev.concat(view); }
+    if (view.length < 2) view = pts.slice(-2);
+    var d0 = view[0].date, dN = view[view.length - 1].date;
+    var mk = marks.filter(function (m) { return m.date >= d0 && m.date <= dN; });
+    var pct = !!(o.cmp.spy || o.cmp.ips), v0 = view[0].v, data = view, series, fmtY, fmtTip;
+    if (pct) {
+      var s0 = benchIdx("SPY", d0), b0 = {}; E.IPS_BENCH.forEach(function (x) { b0[x[0]] = benchIdx(x[0], d0); });
+      data = view.map(function (p) {
+        var r = { date: p.date, v: p.v / v0 - 1 };
+        if (o.cmp.spy) { var sp = benchIdx("SPY", p.date); r.spy = s0 && sp ? sp / s0 - 1 : null; }
+        if (o.cmp.ips) { var ok = true, acc = 0; E.IPS_BENCH.forEach(function (x) { var q = benchIdx(x[0], p.date); if (!q || !b0[x[0]]) ok = false; else acc += x[1] * q / b0[x[0]]; }); r.ips = ok ? acc - 1 : null; }
+        return r;
+      });
+      mk = mk.map(function (m) { return { date: m.date, v: m.v / v0 - 1, sell: m.sell }; });
+      series = [{ k: "v", label: o.sym, color: "var(--line-port)", width: 2.2 }];
+      if (o.cmp.spy) series.push({ k: "spy", label: "S&P 500", color: "var(--line-spy)", dash: "7 4" });
+      if (o.cmp.ips) series.push({ k: "ips", label: "Benchmark IPS", color: "var(--line-ips)", dash: "2 4" });
+      fmtY = function (v) { return fPct(v, Math.abs(v) < 0.1 ? 1 : 0); }; fmtTip = function (v) { return fPct(v); };
+    } else {
+      var dec = view[view.length - 1].v < 10 ? 2 : 0;
+      series = [{ k: "v", label: "Precio", color: "var(--line-port)", width: 2 }];
+      fmtY = function (v) { return nf(v, dec); }; fmtTip = function (v) { return fUSD(v, { dec: Math.abs(v) < 10 ? 4 : 2 }); };
+    }
+    var last = data[data.length - 1], lg = '<div class="legend"><span><i style="background:var(--line-port)"></i>' + (pct ? esc(o.sym) + " · <b>" + fPct(last.v) + "</b>" : "Precio por " + o.unit + " · <b>" + fUSD(view[view.length - 1].v, { dec: Math.abs(view[view.length - 1].v) < 10 ? 4 : 2 }) + "</b>") + "</span>" +
+      (pct && o.cmp.spy ? '<span><i class="dash" style="border-color:var(--line-spy)"></i>S&amp;P 500 · <b>' + (isNum(last.spy) ? fPct(last.spy) : "—") + "</b></span>" : "") +
+      (pct && o.cmp.ips ? '<span><i class="dot" style="border-color:var(--line-ips)"></i>Benchmark IPS · <b>' + (isNum(last.ips) ? fPct(last.ips) : "—") + "</b></span>" : "") +
+      (mk.length ? '<span><i style="background:var(--up);height:8px;width:8px;border-radius:50%"></i>Compra</span><span><i style="background:var(--dn);height:8px;width:8px;border-radius:50%"></i>Venta</span>' : "") + "</div>";
+    return lg + tChart({ id: "asset", pts: data, h: 240, series: series, dots: !pct && data.length <= 90, marks: mk, zeroLine: pct, aria: pct ? "Variación del precio de " + o.sym + (o.cmp.spy ? " y del S&P 500" : "") + (o.cmp.ips ? " y del benchmark del IPS" : "") : "Precio de " + o.sym,
+        fmtY: fmtY, fmtTip: fmtTip, full: pts.length > 20 ? pts : null, from: d0, to: dN, brush: true, onRange: function (f, tt) { S.ui.assetRange = { id: id, key: "custom", from: f, to: tt }; render(); } }) +
+      (pct ? '<p class="note">En % desde el ' + fDate(d0) + ". S&amp;P 500 con dividendos reinvertidos; benchmark del IPS: 55% ACWI, 35% AGG y 10% oro desde el inicio del período.</p>" : "");
   }
 
   function opListHtml(list) {
@@ -2479,7 +2533,7 @@
           var id = inp && inp.activo ? String(inp.activo).toUpperCase() : "";
           var l = thesesOf(id || null).filter(function (t) { return id || t.status === "vigente" || t.status === "borrador"; }).slice(0, 12);
           if (!l.length) return { error: id ? "No hay tesis de " + id + "." : "El Diario no tiene tesis vigentes." };
-          return { tesis: l.map(function (t) { var ch = E.priceChangeSince(st, t.assetId, t.date, today()); return { activo: t.assetId, estado: t.status, fecha: t.date, categoria_lynch: t.lynch || null, tratamiento: t.eje2 || null, historia: t.story, que_tiene_que_ocurrir: t.needs, que_la_invalidaria: t.risks, condiciones: t.review || [], scores: t.scores || {}, sintesis: t.synthesis || null, precio_desde_la_tesis_pct: ch ? r2(ch.pct * 100, 1) : null, ultimo_seguimiento: (t.checks || []).slice(-1)[0] || null }; }) };
+          return { tesis: l.map(function (t) { var ch = E.viewChangeSince(st, t.assetId, t.date, today()); return { activo: t.assetId, estado: t.status, fecha: t.date, categoria_lynch: t.lynch || null, tratamiento: t.eje2 || null, historia: t.story, que_tiene_que_ocurrir: t.needs, que_la_invalidaria: t.risks, condiciones: t.review || [], scores: t.scores || {}, sintesis: t.synthesis || null, precio_desde_la_tesis_pct: ch ? r2(ch.pct * 100, 1) : null, ultimo_seguimiento: (t.checks || []).slice(-1)[0] || null }; }) };
         } },
       { name: "ficha_activo", description: "Detalle de un activo: tenencia por broker, PPP, resultados, últimos precios guardados y su flujo de fondos si es un bono.",
         inputSchema: { type: "object", properties: { activo: { type: "string" } }, required: ["activo"] },
@@ -2616,7 +2670,7 @@
     var pos = S.calc.positions;
     if (!pos.length) return toast("Primero cargá tus tenencias.", true);
     var per = newsPeriod(), st = store.state;
-    var mv = pos.map(function (p) { var v = E.variation(st.prices[p.assetId], p.asset, st.fx, per.from, per.to); return { id: p.assetId, pct: v.pct }; }).filter(function (x) { return isNum(x.pct); }).sort(function (a, b) { return b.pct - a.pct; });
+    var mv = pos.map(function (p) { var v = E.variationView(st, p.assetId, per.from, per.to); return { id: p.assetId, pct: v.pct }; }).filter(function (x) { return isNum(x.pct); }).sort(function (a, b) { return b.pct - a.pct; });
     var movers = mv.slice(0, 5).filter(function (x) { return x.pct > 0; }).concat(mv.slice(-5).filter(function (x) { return x.pct < 0; })).map(function (x) { return { id: x.id, pct: Math.round(x.pct * 1000) / 10 }; });
     return requestAnalyst({ type: "news", scope: "cartera", period: per, macro: true, items: pos.map(newsItem), movers: movers }, "Pedido enviado: el Analista busca noticias y contexto macro. Suele tardar 5 a 15 minutos.");
   }
@@ -2676,7 +2730,7 @@
     var pr = periodReturnM(from, to), gain = {}; (pr.contrib || []).forEach(function (x) { gain[x.id] = x.gainUSD; });
     var ids = {}; S.calc.positions.forEach(function (p) { ids[p.assetId] = 1; }); Object.keys(text).forEach(function (k) { if (st.assets[k]) ids[k] = 1; });
     var rows = Object.keys(ids).map(function (id) {
-      var v = E.variation(st.prices[id], st.assets[id], st.fx, from, to);
+      var v = st.assets[id] ? E.variationView(st, id, from, to) : { pct: null };
       return { id: id, a: st.assets[id] || {}, pct: v.pct, gain: gain[id], text: text[id] };
     });
     var withPct = rows.filter(function (x) { return isNum(x.pct); }).sort(function (a, b) { return b.pct - a.pct; });
@@ -2703,7 +2757,7 @@
         (isNum(x.gain) ? '<div class="mgain">En tu cartera: <b class="' + cls(x.gain) + '">' + fUSD(x.gain, { sign: true, dec: 0 }) + "</b></div>" : "") +
         '<p class="mwhy">' + (quiet(x.text) ? '<span class="dim">Sin noticias relevantes: el movimiento acompañó al mercado o al sector.</span>' : citeHtml(x.text, src)) + "</p></li>";
     };
-    h += '<section class="rep-sec"><h2 class="rep-h">3. Qué subió y qué bajó, y por qué</h2><p class="rep-help">Variación del precio en dólar MEP en ' + perTxt + ' (no es tu resultado: “en tu cartera” es cuánto ganaste o perdiste con lo que tenés). La explicación es del Analista, con fuente.</p>';
+    h += '<section class="rep-sec"><h2 class="rep-h">3. Qué subió y qué bajó, y por qué</h2><p class="rep-help">Variación del precio en ' + perTxt + ' (CEDEARs: activo de origen en EE.UU., en US$; resto: dólar MEP; no es tu resultado: “en tu cartera” es cuánto ganaste o perdiste con lo que tenés). La explicación es del Analista, con fuente.</p>';
     h += '<div class="movers2"><div><h3 class="up">Más subieron</h3>' + (ups.length ? '<ul class="mlist">' + ups.map(moverCard).join("") + "</ul>" : '<p class="dim">Ninguno subió.</p>') + "</div>" +
       '<div><h3 class="dn">Más bajaron</h3>' + (dns.length ? '<ul class="mlist">' + dns.map(moverCard).join("") + "</ul>" : '<p class="dim">Ninguno bajó.</p>') + "</div></div></section>";
     // 4. el resto
@@ -2736,7 +2790,7 @@
   function currentThesis(id) { return thesesOf(id).filter(function (t) { return t.status === "vigente"; })[0] || null; }
   function reviewKey(p) { return "rev-" + String(p.assetId).toLowerCase() + "-" + String(p.closedDate || "").replace(/-/g, ""); }
   function thesisCard(t) {
-    var a = store.state.assets[t.assetId] || {}, ch = E.priceChangeSince(store.state, t.assetId, t.date, today()), stl = ST_LABEL[t.status] || ["", t.status];
+    var a = store.state.assets[t.assetId] || {}, ch = E.viewChangeSince(store.state, t.assetId, t.date, today()), stl = ST_LABEL[t.status] || ["", t.status];
     return '<li class="tcard" data-act="thesis-open" data-id="' + esc(t.id) + '" tabindex="0"><div class="top"><span class="tk">' + esc(t.assetId) + "</span>" + '<span class="pill ' + stl[0] + '">' + stl[1] + "</span>" + (t.origin === "analista" ? '<span class="pill">Del Analista</span>' : "") + '<span class="dim" style="margin-left:auto;font-size:13px">' + fDate(t.date) + "</span></div>" +
       '<div class="meta">' + esc([a.name, t.lynch, t.eje2].filter(Boolean).join(" · ")) + "</div>" + scoresHtml(t) +
       (t.story ? '<p class="story">' + esc(String(t.story).slice(0, 220)) + (String(t.story).length > 220 ? "…" : "") + "</p>" : "") +
@@ -2772,7 +2826,7 @@
   }
   function thesisDetail(t) {
     var st = store.state, a = st.assets[t.assetId] || {}, src = t.sources || [], stl = ST_LABEL[t.status] || ["", t.status], u = S.ui;
-    var ch = E.priceChangeSince(st, t.assetId, t.date, today());
+    var ch = E.viewChangeSince(st, t.assetId, t.date, today());
     var acts = (t.status === "borrador" ? '<button type="button" class="btn" data-act="thesis-confirm" data-id="' + esc(t.id) + '">Confirmar como vigente</button>' : "") +
       '<button type="button" class="btn sec" data-act="thesis-edit" data-id="' + esc(t.id) + '">Editar</button>' +
       (t.status === "vigente" ? '<button type="button" class="btn sec" data-act="thesis-close" data-id="' + esc(t.id) + '">Cerrar tesis</button>' : "");
@@ -2905,7 +2959,7 @@
   /* ---------- Seguimiento de la tesis con IA ---------- */
   function thesisCheck(id) {
     var st = store.state, t = st.theses[id]; if (!t || !AI.sample) return;
-    var s = S.calc.byAsset[t.assetId] || null, ch = E.priceChangeSince(st, t.assetId, t.date, today()), nw = latestNewsFor(t.assetId);
+    var s = S.calc.byAsset[t.assetId] || null, ch = E.viewChangeSince(st, t.assetId, t.date, today()), nw = latestNewsFor(t.assetId);
     var data = {
       hoy: today(), activo: t.assetId, tesis: { fecha: t.date, estado: t.status, categoria_lynch: t.lynch || null, tratamiento: t.eje2 || null, historia: t.story || null, que_tiene_que_ocurrir: t.needs || null, que_la_invalidaria: t.risks || null, condiciones_de_revision: t.review || [], scores: t.scores || {} },
       precio_desde_la_tesis: ch ? { desde: ch.from.date, hasta: ch.to.date, variacion_pct_en_mep: r2(ch.pct * 100, 1) } : "sin precios suficientes",
@@ -3644,6 +3698,8 @@
       case "home-mode": homeUi().mode = v; saveUi(); render(); return;
       case "tm-range": S.ui.tmRange = v; saveUi(); render(); return;
       case "asset-range-all": S.ui.assetRange = null; render(); return;
+      case "asset-range": S.ui.assetRange = { id: S.ui.assetId, key: v }; SAVED.assetKey = v; saveUi(); render(); return;
+      case "asset-cmp": var ac = assetCmp(); ac[v] = !ac[v]; saveUi(); render(); return;
       case "cls-save": clsSave(); return;
       case "cls-discard": S.ui.clsDraft = {}; S.ui.clsMsg = null; render(); return;
     }
