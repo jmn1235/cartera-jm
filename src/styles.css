@@ -611,3 +611,5 @@ td.num small{display:block;font-size:11.5px}
 @media (max-width:900px){.rs-top,.rs-bars{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:520px){.mvrow{grid-template-columns:54px 64px minmax(0,1fr) auto}.spark{width:64px}.hc-v{font-size:22px}}
 .panel h2.h3,.tm-head h2.h3{margin:0 0 10px;font:700 15px/1.3 var(--f-body);color:var(--ink)}.tm-head h2.h3{margin:0}
+
+.ptable th,.ptable td{padding-left:9px;padding-right:9px}

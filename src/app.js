@@ -303,7 +303,7 @@
     // Precio actual y PPP en la moneda elegida: en US$ MEP, o en pesos al MEP de hoy (igual que el valor y el resultado)
     var unitPrice = function (p) { if (!p.price) return null; var u = E.toUSD(p.price.p, p.asset.priceCurrency || "ARS", c.fx); return isNum(u) ? conv(u) : null; };
     var unitFmt = function (v) { return isNum(v) ? (ars ? fARS(v, { dec: v < 100 ? 2 : 0 }) : fUSD(v, { dec: v < 10 ? 4 : 2 })) : "—"; };
-    var quoteSub = function (p) { var pr = p.price; if (!pr) return ""; var cur = p.asset.priceCurrency || "ARS", ag = age(pr.date); var same = (ars && cur === "ARS") || (!ars && cur === "USD_MEP"); return '<span class="age' + (ag > 4 ? " old" : "") + '">' + (same ? "" : "cotiza " + fMoney(pr.p, cur) + " · ") + fDateS(pr.date) + (E.priceFactor(p.asset) !== 1 ? " · por 100 VN" : "") + "</span>"; };
+    var quoteSub = function (p) { var pr = p.price; if (!pr) return ""; var cur = p.asset.priceCurrency || "ARS", ag = age(pr.date); var same = (ars && cur === "ARS") || (!ars && cur === "USD_MEP"); return '<span class="age' + (ag > 4 ? " old" : "") + '">' + (same ? "" : "cotiza " + fMoney(pr.p, cur) + "<br>") + fDateS(pr.date) + (E.priceFactor(p.asset) !== 1 ? " · por 100 VN" : "") + "</span>"; };
     var brokers = brokersInUse();
     var rows = c.positions.filter(function (p) {
       if (u.broker && !p.brokers.some(function (b) { return b.broker === u.broker; })) return false;
@@ -315,7 +315,8 @@
     var getv = {
       assetId: function (p) { return p.assetId; }, qty: function (p) { return p.qty; }, ppcUSD: function (p) { return p.ppcUSD; },
       valueUSD: function (p) { return p.valueUSD; }, unrealizedUSD: function (p) { return p.unrealizedUSD; },
-      pct: function (p) { return isNum(p.unrealizedUSD) && p.costUSD > 0 ? p.unrealizedUSD / p.costUSD : null; }, weight: function (p) { return p.weight; }
+      pct: function (p) { return isNum(p.unrealizedUSD) && p.costUSD > 0 ? p.unrealizedUSD / p.costUSD : null; }, weight: function (p) { return p.weight; },
+      tna: function (p) { var x = simpleMap()[p.assetId]; return x ? x.tna : null; }
     }[key] || function (p) { return p.valueUSD; };
     rows.sort(function (a, b) { var x = getv(a), y = getv(b); if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1; return (x < y ? -1 : x > y ? 1 : 0) * dir; });
 
@@ -330,8 +331,8 @@
       '<select id="f-type" aria-label="Tipo"><option value="">Todos los tipos</option>' + Object.keys(TYPE_LABEL).map(function (k) { return '<option value="' + k + '"' + (u.type === k ? " selected" : "") + ">" + TYPE_LABEL[k] + "</option>"; }).join("") + "</select></div>";
 
     var th = function (k, label, l) { var s = u.sort.key === k ? (u.sort.dir > 0 ? "ascending" : "descending") : "none"; return '<th class="sortable' + (l ? " l" : "") + '" data-act="sort" data-k="' + k + '" aria-sort="' + s + '" scope="col">' + label + "</th>"; };
-    h += '<div class="tw ptable" tabindex="0"><table class="wide"><thead><tr>' + th("assetId", "Activo", true) + '<th class="l" scope="col">Broker</th>' + th("qty", "Cantidad") + th("ppcUSD", ars ? "Precio promedio ($)" : "Precio promedio (US$)") + '<th scope="col">' + (ars ? "Precio actual ($)" : "Precio actual (US$)") + "</th>" +
-      th("valueUSD", "Valor actual") + th("unrealizedUSD", "Resultado") + th("pct", "Resultado %") + th("weight", "Peso") + "</tr></thead><tbody>";
+    h += '<div class="tw ptable" tabindex="0"><table class="wide"><thead><tr>' + th("assetId", "Activo", true) + '<th class="l" scope="col">Broker</th>' + th("qty", "Cantidad") + th("ppcUSD", '<span title="Precio promedio ponderado de compra, con comisiones">' + (ars ? "PPP ($)" : "PPP (US$)") + "</span>") + '<th scope="col">' + (ars ? "Precio actual ($)" : "Precio actual (US$)") + "</th>" +
+      th("valueUSD", "Valor actual") + th("unrealizedUSD", "Resultado") + th("pct", "Resultado %") + th("tna", '<span title="Rendimiento simple anualizado, como Balanz: resultado % × 365 ÷ días promedio de tenencia">Anual<br>simple</span>') + th("weight", "Peso") + "</tr></thead><tbody>";
     var tv = 0, tc = 0, tu = 0;
     rows.forEach(function (p) {
       var a = p.asset, pr = p.price, pct = isNum(p.unrealizedUSD) && p.costUSD > 0 ? p.unrealizedUSD / p.costUSD : null;
@@ -344,18 +345,18 @@
         '<td class="num">' + fQty(p.qty) + '</td><td class="num">' + unitFmt(conv(p.ppcUSD / E.priceFactor(a))) + "</td>" +
         '<td class="num" data-label="Precio actual">' + (pr ? unitFmt(unitPrice(p)) + quoteSub(p) : '<span class="pill warn">Sin precio</span>') + "</td>" +
         '<td class="num">' + money(p.valueUSD, { dec: 0 }) + '</td><td class="num ' + cls(p.unrealizedUSD) + '">' + money(p.unrealizedUSD, { sign: true, dec: 0 }) + "</td>" +
-        '<td class="num ' + cls(pct) + '">' + fPct(pct) + "</td>" +
+        '<td class="num ' + cls(pct) + '">' + fPct(pct) + "</td>" + tnaCell(p) +
         '<td class="num"><span class="wbar"><i style="width:' + Math.round((p.weight || 0) * 100 / Math.max(maxWeight(), 0.0001)) + '%"></i></span>' + fPct(p.weight, 1).replace("+", "") + "</td></tr>";
-      if (open) h += '<tr class="detail"><td colspan="9">' + detailHtml(p) + "</td></tr>";
+      if (open) h += '<tr class="detail"><td colspan="10">' + detailHtml(p) + "</td></tr>";
     });
     if (!filtered) {
       c.cash.rows.forEach(function (r) {
         h += '<tr class="cashrow"><td><span class="tk">Efectivo</span><span class="sub">' + CCY_LABEL[r.currency] + '</span></td><td class="l"><span class="tag">' + esc(r.broker) + "</span></td>" +
-          '<td class="num">' + fMoney(r.amount, r.currency) + '</td><td></td><td></td><td class="num ' + (r.amount < 0 ? "dn" : "") + '">' + money(r.usd, { dec: 0 }) + "</td><td></td><td></td><td></td></tr>";
+          '<td class="num">' + fMoney(r.amount, r.currency) + '</td><td></td><td></td><td class="num ' + (r.amount < 0 ? "dn" : "") + '">' + money(r.usd, { dec: 0 }) + "</td><td></td><td></td><td></td><td></td></tr>";
       });
     }
     var totValue = filtered ? tv : tv + c.cash.usd;
-    h += '<tr class="total"><td>' + (filtered ? "Total filtrado" : "Total") + '</td><td></td><td></td><td></td><td></td><td class="num">' + money(totValue, { dec: 0 }) + '</td><td class="num ' + cls(tu) + '">' + money(tu, { sign: true, dec: 0 }) + '</td><td class="num ' + cls(tu) + '">' + fPct(tc > 0 ? tu / tc : null) + "</td><td></td></tr>";
+    h += '<tr class="total"><td>' + (filtered ? "Total filtrado" : "Total") + '</td><td></td><td></td><td></td><td></td><td class="num">' + money(totValue, { dec: 0 }) + '</td><td class="num ' + cls(tu) + '">' + money(tu, { sign: true, dec: 0 }) + '</td><td class="num ' + cls(tu) + '">' + fPct(tc > 0 ? tu / tc : null) + "</td><td></td><td></td></tr>";
     h += "</tbody></table></div>";
     // Versión en tarjetas para pantallas angostas
     h += '<ul class="pcards" aria-label="Posiciones">' + rows.map(function (p) {
@@ -363,7 +364,7 @@
       return '<li class="pcard"><button type="button" class="pc-head" data-act="toggle-row" data-id="' + esc(p.assetId) + '" aria-expanded="' + open + '">' +
         '<span class="pc-l"><span class="tk">' + esc(p.assetId) + '</span><span class="sub">' + esc(a.name || TYPE_LABEL[a.type] || "") + " · " + p.brokers.map(function (b) { return esc(b.broker); }).join(", ") + "</span></span>" +
         '<span class="pc-r">' + (isNum(p.valueUSD) ? '<b class="num">' + money(p.valueUSD, { dec: 0 }) + '</b><span class="num ' + cls(p.unrealizedUSD) + '">' + money(p.unrealizedUSD, { sign: true, dec: 0 }) + " · " + fPct(pct) + "</span>" : '<span class="pill warn">Sin precio</span><span class="num dim">costo ' + fUSD(p.costUSD, { dec: 0 }) + "</span>") + "</span>" +
-        '<span class="pc-m num">' + fQty(p.qty) + " × " + (pr ? unitFmt(unitPrice(p)) + " (" + fDateS(pr.date) + ")" : "sin precio") + " · promedio " + unitFmt(conv(p.ppcUSD / E.priceFactor(a))) + (isNum(p.weight) ? " · peso " + fPct(p.weight, 1).replace("+", "") : "") + "</span></button>" +
+        '<span class="pc-m num">' + fQty(p.qty) + " × " + (pr ? unitFmt(unitPrice(p)) + " (" + fDateS(pr.date) + ")" : "sin precio") + " · promedio " + unitFmt(conv(p.ppcUSD / E.priceFactor(a))) + (simpleMap()[p.assetId] ? " · anual simple " + fPct(simpleMap()[p.assetId].tna) : "") + (isNum(p.weight) ? " · peso " + fPct(p.weight, 1).replace("+", "") : "") + "</span></button>" +
         (open ? '<div class="pc-det">' + detailHtml(p) + "</div>" : "") + "</li>";
     }).join("") +
     (filtered ? "" : c.cash.rows.map(function (r) { return '<li class="pcard cash"><div class="pc-head"><span class="pc-l"><span class="tk">Efectivo</span><span class="sub">' + CCY_LABEL[r.currency] + " · " + esc(r.broker) + '</span></span><span class="pc-r"><b class="num ' + (r.amount < 0 ? "dn" : "") + '">' + money(r.usd, { dec: 0 }) + '</b><span class="num dim">' + fMoney(r.amount, r.currency) + "</span></span></div></li>"; }).join("")) +
@@ -386,6 +387,22 @@
     }
     return h;
   }
+  // Rendimiento simple anualizado de cada posición abierta (como Balanz): resultado % × 365 ÷ días promedio de tenencia.
+  function simpleMap() {
+    return memo("simple", [today(), S.calc], function () {
+      var out = {}, st = store.state, t = today();
+      (S.calc ? S.calc.positions : []).forEach(function (p) {
+        var hd = E.holdingDays(st, p.assetId, t), sa = hd ? E.simpleAnnual(p.valueUSD, p.costUSD, hd.days) : null;
+        if (sa) out[p.assetId] = sa;
+      });
+      return out;
+    });
+  }
+  function tnaCell(p) {
+    var x = simpleMap()[p.assetId];
+    if (!x) return '<td class="num">—</td>';
+    return '<td class="num ' + cls(x.tna) + '" title="' + fPct(x.ret) + " en " + Math.round(x.days) + ' días promedio de tenencia">' + (x.days < 30 ? '<span class="dim" title="Menos de 30 días promedio: la tasa anual no es representativa">' + fPct(x.tna) + "</span>" : fPct(x.tna)) + "</td>";
+  }
   function typeTag(a) { return a && a.type ? '<span class="tag ty-' + esc(a.type) + '">' + esc(TYPE_LABEL[a.type] || a.type) + "</span>" : ""; }
   function maxWeight() { return S.calc.positions.reduce(function (m, p) { return Math.max(m, p.weight || 0); }, 0); }
   function brokersInUse() {
@@ -402,7 +419,7 @@
       "<div><h3>Por broker</h3>" + kv(brokers) + "</div>" +
       "<div><h3>Costo</h3>" + kv([["Costo total", fUSD(p.costUSD)], ["PPP en dólares", fUSD(p.ppcUSD, { dec: 4 })], ["PPP en pesos", p.ppcARS ? fARS(p.ppcARS) : "—"]]) + "</div>" +
       "<div><h3>Resultado</h3>" + kv([["No realizado", '<span class="' + cls(p.unrealizedUSD) + '">' + fUSD(p.unrealizedUSD, { sign: true }) + "</span>"], ["Realizado", '<span class="' + cls(p.realizedUSD) + '">' + fUSD(p.realizedUSD, { sign: true }) + "</span>"], ["Dividendos / rentas", fUSD(p.incomeUSD)], ["Total", '<b class="' + cls(p.totalUSD) + '">' + fUSD(p.totalUSD, { sign: true }) + "</b>"]]) + "</div>" +
-      "<div><h3>Tiempo</h3>" + kv([["Primera compra", fDate(p.firstDate)], ["Días", p.daysHeld == null ? "—" : String(p.daysHeld)], ["TIR anual", p.daysHeld > 30 ? fPct(p.xirr) : "— (menos de 30 días)"], ["Precio", p.price ? fMoney(p.price.p, a.priceCurrency || "ARS") + " · " + fDate(p.price.date) + (p.price.src ? " · " + esc(p.price.src) : "") : "sin precio"]]) + "</div>" +
+      "<div><h3>Tiempo</h3>" + kv([["Primera compra", fDate(p.firstDate)], ["Días", p.daysHeld == null ? "—" : String(p.daysHeld)], ["TIR anual", p.daysHeld > 30 ? fPct(p.xirr) : "— (menos de 30 días)"], ["Anual simple (como Balanz)", simpleMap()[p.assetId] ? fPct(simpleMap()[p.assetId].tna) + " · " + Math.round(simpleMap()[p.assetId].days) + " días promedio" : "—"], ["Precio", p.price ? fMoney(p.price.p, a.priceCurrency || "ARS") + " · " + fDate(p.price.date) + (p.price.src ? " · " + esc(p.price.src) : "") : "sin precio"]]) + "</div>" +
       '</div><div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:8px"><button type="button" class="btn small" data-act="open-asset" data-id="' + esc(p.assetId) + '">Ver ficha</button><button type="button" class="btn sec small" data-act="open-asset-ops" data-id="' + esc(p.assetId) + '">Ver sus ' + p.opCount + ' operaciones</button>' +
       '<button type="button" class="btn sec small" data-act="new-op-asset" data-id="' + esc(p.assetId) + '" data-type="buy">Comprar</button>' +
       '<button type="button" class="btn sec small" data-act="new-op-asset" data-id="' + esc(p.assetId) + '" data-type="sell">Vender</button>' +
@@ -444,12 +461,12 @@
     Balanz: [
       { kind: "ops", name: "Boletos", where: "Resumen de cuenta › Boletos › Reportes (Excel)", what: "compras y ventas, con su comisión" },
       { kind: "mov", name: "Movimientos", where: "Resumen de cuenta › Movimientos › Reportes (Excel)", what: "dividendos, rentas, amortizaciones y vencimientos (netos de retenciones)" },
-      { kind: "hold", name: "Tenencia", where: "Mis instrumentos › Exportar a Excel (o una captura)", what: "para conciliar cantidades y valor" }
+      { kind: "hold", name: "Tenencia", where: "Mis instrumentos: guardá la página (Ctrl+S, “Página web, un solo archivo” .mhtml), Exportar a Excel o una captura", what: "para conciliar cantidades y valor" }
     ],
     IOL: [
       { kind: "ops", name: "Operaciones finalizadas", where: "reporte “Operaciones finalizadas” (.xls)", what: "compras, ventas y licitaciones" },
       { kind: "mov", name: "Movimientos", where: "reporte “Movimientos” (.xlsx)", what: "dividendos, rentas, amortizaciones y la comisión en dólares de cada operación" },
-      { kind: "hold", name: "Tenencia", where: "Mi portafolio: captura de pantalla (o el Excel si lo bajás)", what: "para conciliar cantidades y valor" }
+      { kind: "hold", name: "Tenencia", where: "Mi portafolio valorizado en US$ MEP: guardá la página (Ctrl+S, .mhtml), una captura o el Excel", what: "para conciliar cantidades y valor" }
     ]
   };
   function loadSpec(b) { return LOAD_SPEC[b] || [{ kind: "ops", name: "Operaciones / boletos", where: "extracto de operaciones (Excel o CSV)", what: "compras y ventas" }, { kind: "mov", name: "Movimientos", where: "movimientos de la cuenta", what: "dividendos y rentas (si el formato no se reconoce, cargalos a mano)" }, { kind: "hold", name: "Tenencia", where: "Excel o captura de la tenencia", what: "para conciliar" }]; }
@@ -514,8 +531,8 @@
       var R = S.rec[b] || {}, cmp = recCompare(b), last = rec[b], app = recAppHoldings(b);
       var appUSD = Object.keys(app).reduce(function (s, k) { return s + (app[k].usd || 0); }, 0);
       h += '<section class="panel" style="margin-bottom:16px"><div class="sec-title" style="margin-top:0"><h2>' + esc(b) + '</h2><small>' + Object.keys(app).length + " activos en la app · títulos " + fUSD(appUSD, { dec: 0 }) + (last ? " · último control " + fDate(last.at.slice(0, 10)) + ": " + (last.ok ? "concilia" : last.nDiff + " diferencias") : "") + "</small></div>";
-      h += '<div class="row3" style="align-items:end"><div class="field"><label for="rec-file-' + esc(b) + '">Tenencia del broker (Excel, CSV, captura o PDF)</label><input type="file" id="rec-file-' + esc(b) + '" data-rec-file="' + esc(b) + '" accept=".xlsx,.xls,.csv,.txt,image/png,image/jpeg,image/webp,application/pdf,.pdf" multiple></div>' +
-        '<div class="field"><label for="rec-usd-' + esc(b) + '">Valor de los títulos según ' + esc(b) + ' (US$)</label><input type="text" inputmode="decimal" id="rec-usd-' + esc(b) + '" data-rec-usd="' + esc(b) + '" value="' + (isNum(R.usd) ? nf(R.usd, 2) : "") + '" placeholder="sin efectivo ni fondos"></div><div class="dim" style="font-size:13px">' + (R.busy ? '<span class="spin"></span> ' + esc(R.busy) : R.file ? "Leído: " + esc(R.file) : "") + "</div></div>";
+      h += '<div class="row3" style="align-items:end"><div class="field"><label for="rec-file-' + esc(b) + '">Tenencia del broker (Excel, CSV, página guardada .html o .mhtml, captura o PDF)</label><input type="file" id="rec-file-' + esc(b) + '" data-rec-file="' + esc(b) + '" accept=".xlsx,.xls,.csv,.txt,.html,.htm,.mhtml,.mht,image/png,image/jpeg,image/webp,application/pdf,.pdf" multiple></div>' +
+        '<div class="field"><label for="rec-usd-' + esc(b) + '">Valor de los títulos según ' + esc(b) + ' (US$)</label><input type="text" inputmode="decimal" id="rec-usd-' + esc(b) + '" data-rec-usd="' + esc(b) + '" value="' + (isNum(R.usd) ? nf(R.usd, 2) : "") + '" placeholder="sin efectivo ni fondos"></div><div class="dim" style="font-size:13px">' + (R.busy ? '<span class="spin"></span> ' + esc(R.busy) : R.file ? "Leído: " + esc(R.file) + (R.usdAuto && !R.usdTyped ? " · valor sumado de " + R.usdAuto + " activos que sigue la app (sin efectivo ni fondos)" : "") : "") + "</div></div>";
       if (isNum(R.usd)) {
         var d = appUSD - R.usd, pct = R.usd ? d / R.usd : 0;
         h += '<div class="alert ' + (Math.abs(pct) <= 0.005 ? "ok" : "warn") + '" style="margin-top:12px"><div><b>Valor: app ' + fUSD(appUSD, { dec: 0 }) + " · " + esc(b) + " " + fUSD(R.usd, { dec: 0 }) + " · diferencia " + fUSD(d, { sign: true, dec: 0 }) + " (" + fPct(pct) + ")</b><p>" + (Math.abs(pct) <= 0.005 ? "Cierra (diferencia menor a 0,5%: precios de otro horario y dólar MEP del día)." : "Más de 0,5% de diferencia: revisá cantidades, precios sin actualizar o cobros sin cargar.") + "</p></div></div>";
@@ -531,12 +548,51 @@
     });
     return h;
   }
+  // Página guardada desde el navegador (.html o .mhtml de "Guardar como"): se lee entera como bytes y se sacan sus tablas.
+  function isWebPage(name) { return /\.(html?|mhtml?|mht)$/i.test(name || ""); }
+  function readWebPage(file) {
+    return new Promise(function (res, rej) {
+      var fr = new FileReader();
+      fr.onload = function () {
+        try {
+          var bytes = new Uint8Array(fr.result), bin = "", CH = 0x8000;
+          for (var i = 0; i < bytes.length; i += CH) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+          var r = Importer.webPageRows(bin);
+          if (!r) throw new Error("no es una página guardada que pueda leer");
+          res(r);
+        } catch (e) { rej(e); }
+      };
+      fr.onerror = function () { rej(new Error("no se pudo abrir el archivo")); };
+      fr.readAsArrayBuffer(file);
+    });
+  }
   function recReadFiles(b, files) {
     S.rec[b] = S.rec[b] || {};
     var R = S.rec[b], list = Array.prototype.slice.call(files || []);
     if (!list.length) return;
-    var sheet = list.filter(function (f) { return /\.(xlsx|xls|csv|txt)$/i.test(f.name || ""); })[0];
-    var setRows = function (rows, name) { R.rows = rows; R.file = name; R.busy = null; render(); };
+    var sheet = list.filter(function (f) { return /\.(xlsx|xls|csv|txt)$/i.test(f.name || ""); })[0], page = list.filter(function (f) { return isWebPage(f.name); })[0];
+    var setRows = function (rows, name) {
+      R.rows = rows; R.file = name; R.busy = null;
+      // valor de los títulos según el broker: la suma de la columna de valor en dólares de lo que la app sigue (sin efectivo ni fondos)
+      if (!R.usdTyped) { var tot = 0, n = 0; rows.forEach(function (r) { if (isNum(r.usd) && recResolve(r.t)) { tot += r.usd; n++; } }); if (n) { R.usd = Math.round(tot * 100) / 100; R.usdAuto = n; } }
+      render();
+    };
+    if (page) {
+      R.busy = "Leyendo la página guardada…"; render();
+      readWebPage(page).then(function (pg) {
+        var out = Importer.holdingRows(pg.rows);
+        if (out && out.length) return setRows(out, page.name);
+        if (!AI.sample) throw new Error("no encontré una tabla con ticker y cantidad. Probá con el Excel de la tenencia o cargá tu clave de Anthropic para leerla con IA");
+        R.busy = "No encontré la tabla: la IA está leyendo el texto de la página…"; render();
+        var prompt = "Leé la TENENCIA de una cuenta de " + b + " (broker argentino). Devolvé una fila por instrumento con su ticker tal como figura (ej. METAD, GD35, YM38D, KO.E) y la cantidad (nominales o cuotapartes). Solo datos visibles; no incluyas el efectivo. Números en formato argentino (punto = miles, coma = decimales): devolvelos como números JSON. Respondé SOLO con JSON: {\"filas\":[{\"activo\":\"METAD\",\"cantidad\":30}],\"advertencias\":[]}\n\nTEXTO DE LA PÁGINA:\n" + Importer.htmlText(pg.html).slice(0, 60000);
+        return AI.sample.json(prompt, { modelTier: "default", cache: false }).then(function (res) {
+          var o2 = ((res && res.filas) || []).map(function (f) { return { t: String(f.activo || "").trim().toUpperCase(), q: typeof f.cantidad === "number" ? f.cantidad : Importer.parseNum(f.cantidad) }; }).filter(function (r) { return r.t && r.q > 0; });
+          if (!o2.length) throw new Error("la IA no encontró instrumentos");
+          setRows(o2, page.name + " (leído con IA)");
+        });
+      }).catch(function (e) { R.busy = null; toast(e && e.code ? aiErr(e) : "No se pudo leer la tenencia: " + (e && e.message || e), true); render(); });
+      return;
+    }
     if (sheet) {
       var fr = new FileReader();
       fr.onload = function () {
@@ -1033,7 +1089,7 @@
     ["ips", "IPS y simulador", "Los 13 techos de tu IPS (máximos independientes por categoría Lynch y bloque, más bonos, efectivo y oro) contra los pesos actuales, con el margen en dólares. El simulador prueba compras, ventas o caídas de precio sin tocar tu cartera y muestra cómo quedarían los techos."],
     ["impuestos", "Impuestos", "Ordena los datos del año para declarar: tenencias al 31/12, dividendos y rentas, ventas con su costo y gastos, exportables a Excel. No calcula impuestos. El dólar comprador del BNA al cierre lo cargás vos, y podés pedirle al Analista un resumen de las normas vigentes para revisar con tu contador."],
     ["operaciones", "Operaciones", "El libro de todo lo que cargaste: es la fuente de verdad de todos los cálculos. Se puede buscar, filtrar, editar y borrar (todo queda en el historial de cambios). Las marcadas “para revisar” tienen un aviso del control de calidad (precio lejos del cierre, dólar distinto al registrado, comisión alta o posible duplicado): si están bien, tocá “Está bien”."],
-    ["importar", "Importar", "Cargá muchas operaciones juntas desde el extracto de tu broker (Excel o CSV) o desde capturas y PDF leídos con IA. Siempre ves una vista previa: nada se guarda sin tu confirmación. Las ya cargadas se detectan y las “¿Duplicada?” quedan sin tildar."],
+    ["importar", "Importar", "Cargá muchas operaciones juntas desde el extracto de tu broker (Excel, CSV o la página guardada .html/.mhtml) o desde capturas y PDF leídos con IA. Siempre ves una vista previa: nada se guarda sin tu confirmación. Las ya cargadas se detectan y las “¿Duplicada?” quedan sin tildar."],
     ["activos", "Activos", "El catálogo: tipo, moneda en que cotiza, ratio del CEDEAR, subyacente, categoría Lynch y bloque (Nivel 1). La categoría y el bloque deciden en qué techo del IPS cuenta cada activo."],
     ["precios", "Precios", "Estado de cada precio (verificado, una fuente, revisar o manual) con el control que hizo el Actualizador, carga manual de precios y dólar, e historial del dólar MEP y CCL con el botón para completar los días que falten."],
     ["ajustes", "Ajustes", "Actualización automática de precios, brokers, respaldo (JSON), exportación a Excel y CSV, y restauración de un respaldo."]
@@ -1962,7 +2018,7 @@
     // paso 1
     if (I.mode === "file") h += '<section class="panel"><div class="sec-title" style="margin-top:0"><h2>1 · Archivo</h2>' + (I.fileName ? "<small>" + esc(I.fileName) + " · " + (I.rows ? I.rows.length : 0) + " filas</small>" : "") + "</div>" +
       '<div class="row3 imp-file-row" style="align-items:end"><div class="field"><label for="imp-broker">Broker del extracto</label><select id="imp-broker">' + brokersInUse().map(function (b) { return "<option" + (I.broker === b ? " selected" : "") + ">" + esc(b) + "</option>"; }).join("") + "</select></div>" +
-      '<div class="field"><label for="imp-file">Archivo (.xlsx, .xls o .csv)</label><input type="file" id="imp-file" accept=".xlsx,.xls,.csv,.txt"></div><div></div></div>' +
+      '<div class="field"><label for="imp-file">Archivo (.xlsx, .xls, .csv o página guardada .html/.mhtml)</label><input type="file" id="imp-file" accept=".xlsx,.xls,.csv,.txt,.html,.htm,.mhtml,.mht"></div><div></div></div>' +
       '<details style="margin-top:10px"><summary class="dim" style="cursor:pointer;font-size:13.5px">O pegá el contenido (copiado de una planilla)</summary><textarea id="imp-paste" rows="5" style="margin-top:8px;font-family:var(--f-num);font-size:12.5px" placeholder="Fecha;Operación;Símbolo;Cantidad;Precio;Importe"></textarea><div style="margin-top:6px"><button type="button" class="btn sec small" data-act="imp-paste">Leer lo pegado</button></div></details></section>';
     if (!I.rows || (I.mode === "file" && I.source !== "file" && I.source !== "mov")) return h;
     var headers = I.rows[I.header] || [], data = I.rows.slice(I.header + 1);
@@ -2171,6 +2227,13 @@
   }
   function impReadFile(file) {
     var I = S.imp, name = file.name || "archivo";
+    if (isWebPage(name)) {
+      return readWebPage(file).then(function (pg) {
+        var hi = Importer.findHeaderRowAny(pg.rows);
+        if (hi < 0) throw new Error("no encontré una tabla de operaciones (fecha, tipo, activo, cantidad…). Si es la tenencia, usá Operaciones › Conciliar");
+        impLoadRows(pg.rows.slice(hi), name);
+      }).catch(function (e) { toast("No se pudo leer la página: " + e.message, true); });
+    }
     var fr = new FileReader();
     if (/\.(xlsx|xls)$/i.test(name)) {
       if (!window.XLSX) return toast("No se pudo cargar el lector de Excel. Guardá el archivo como CSV y probá de nuevo.", true);
@@ -2269,8 +2332,8 @@
   function exportExcel() {
     if (!window.XLSX) return toast("No se pudo cargar el generador de Excel en esta vista.", true);
     var c = S.calc, st = store.state, wb = XLSX.utils.book_new();
-    var pos = [["Activo", "Nombre", "Tipo", "Brokers", "Cantidad", "PPP US$ MEP", "Costo US$", "Precio", "Moneda precio", "Fecha precio", "Valor US$", "No realizado US$", "Realizado US$", "Rentas US$", "Resultado total US$", "TIR anual", "Peso"]];
-    c.positions.forEach(function (p) { pos.push([p.assetId, p.asset.name || "", TYPE_LABEL[p.asset.type] || "", p.brokers.map(function (b) { return b.broker; }).join(", "), p.qty, p.ppcUSD, p.costUSD, p.price ? p.price.p : "", CCY_LABEL[p.asset.priceCurrency] || "", p.price ? p.price.date : "", p.valueUSD, p.unrealizedUSD, p.realizedUSD, p.incomeUSD, p.totalUSD, p.daysHeld > 30 ? p.xirr : "", p.weight]); });
+    var pos = [["Activo", "Nombre", "Tipo", "Brokers", "Cantidad", "PPP US$ MEP", "Costo US$", "Precio", "Moneda precio", "Fecha precio", "Valor US$", "No realizado US$", "Realizado US$", "Rentas US$", "Resultado total US$", "TIR anual", "Anual simple (como Balanz)", "Días promedio de tenencia", "Peso"]];
+    c.positions.forEach(function (p) { pos.push([p.assetId, p.asset.name || "", TYPE_LABEL[p.asset.type] || "", p.brokers.map(function (b) { return b.broker; }).join(", "), p.qty, p.ppcUSD, p.costUSD, p.price ? p.price.p : "", CCY_LABEL[p.asset.priceCurrency] || "", p.price ? p.price.date : "", p.valueUSD, p.unrealizedUSD, p.realizedUSD, p.incomeUSD, p.totalUSD, p.daysHeld > 30 ? p.xirr : "", simpleMap()[p.assetId] ? simpleMap()[p.assetId].tna : "", simpleMap()[p.assetId] ? Math.round(simpleMap()[p.assetId].days) : "", p.weight]); });
     var clo = [["Activo", "Nombre", "Desde", "Hasta", "Días", "Invertido US$", "Resultado US$", "Resultado %", "TIR anual"]];
     c.closed.forEach(function (p) { clo.push([p.assetId, p.asset.name || "", p.firstDate, p.closedDate, p.daysHeld, p.investedUSD, p.totalUSD, p.returnPct, p.daysHeld > 30 ? p.xirr : ""]); });
     var ops = [["Fecha", "Tipo", "Activo", "Broker", "Cantidad", "Precio", "Monto", "Comisión", "Moneda", "MEP", "CCL", "Entregás", "Recibís", "Nota", "Origen"]];
@@ -3780,7 +3843,7 @@
     else if (S.imp && t.hasAttribute("data-tkey")) { S.imp.typeMap[t.getAttribute("data-tkey")] = t.value; render(); }
     else if (S.imp && t.hasAttribute("data-imp-row")) { S.imp.include[+t.getAttribute("data-imp-row")] = t.checked; render(); }
     else if (t.hasAttribute("data-rec-file")) { recReadFiles(t.getAttribute("data-rec-file"), t.files); }
-    else if (t.hasAttribute("data-rec-usd")) { var rb = t.getAttribute("data-rec-usd"); S.rec = S.rec || {}; S.rec[rb] = S.rec[rb] || {}; var nv = parseNum(t.value); S.rec[rb].usd = isNum(nv) ? nv : null; render(); }
+    else if (t.hasAttribute("data-rec-usd")) { var rb = t.getAttribute("data-rec-usd"); S.rec = S.rec || {}; S.rec[rb] = S.rec[rb] || {}; var nv = parseNum(t.value); S.rec[rb].usd = isNum(nv) ? nv : null; S.rec[rb].usdTyped = isNum(nv); render(); }
     else if (S.imp && t.hasAttribute("data-fix")) { S.imp.fixOff = S.imp.fixOff || {}; S.imp.fixOff[t.getAttribute("data-fix")] = !t.checked; render(); }
     else if (t.id === "restore-file" && t.files && t.files[0]) readRestore(t.files[0]);
     else if (S.imp && t.id === "ai-file" && t.files && t.files.length) { aiAddFiles(t.files); }

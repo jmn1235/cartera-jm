@@ -533,7 +533,113 @@
     return { format: f.kind, rows: out, trades: trades, ignored: ignored, review: review };
   }
 
-  var api = { AI_TYPES: AI_TYPES, AI_MAP: AI_MAP, aiRows: aiRows, norm: norm, parseNum: parseNum, parseDate: parseDate, detectDateOrder: detectDateOrder, splitCSV: splitCSV, guessColumns: guessColumns, findHeaderRow: findHeaderRow, guessType: guessType, guessCurrency: guessCurrency, buildOps: buildOps, pickTickerColumns: pickTickerColumns, cleanId: cleanId, suggestSymbol: suggestSymbol, originTicker: originTicker, movementRows: movementRows, movFormat: movFormat, isPlainTicker: isPlainTicker, titleName: titleName, KNOWN: KNOWN, parseFlows: parseFlows, COLS: COLS };
+
+  /* ---------- páginas web guardadas (.html y .mhtml de Chrome "Guardar como") ---------- */
+  // Bytes → texto. Sin TextDecoder (tests viejos), latin1.
+  function decodeBytes(bytes, charset) {
+    var cs = String(charset || "utf-8").toLowerCase();
+    if (typeof TextDecoder === "function") {
+      try { var t = new TextDecoder(cs).decode(bytes); if (cs === "utf-8" && t.indexOf("\ufffd") >= 0) return new TextDecoder("windows-1252").decode(bytes); return t; } catch (e) { /* charset desconocido */ }
+    }
+    var out = ""; for (var i = 0; i < bytes.length; i++) out += String.fromCharCode(bytes[i]); return out;
+  }
+  // Texto "binario" (un carácter por byte) → bytes.
+  function binToBytes(bin) { var b = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i) & 255; return b; }
+  function qpDecode(body) {
+    var s = body.replace(/=\r?\n/g, ""), out = [];
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charAt(i);
+      if (c === "=" && /^[0-9A-Fa-f]{2}$/.test(s.substr(i + 1, 2))) { out.push(parseInt(s.substr(i + 1, 2), 16)); i += 2; }
+      else out.push(s.charCodeAt(i) & 255);
+    }
+    return new Uint8Array(out);
+  }
+  function b64Decode(body) {
+    var clean = body.replace(/[^A-Za-z0-9+/=]/g, "");
+    if (typeof atob === "function") return binToBytes(atob(clean));
+    return new Uint8Array(Buffer.from(clean, "base64"));
+  }
+  // MHTML (una página con sus recursos en un solo archivo MIME): devuelve el HTML de la página principal.
+  // bin: el archivo leído byte a byte (cada carácter = un byte).
+  function mhtmlToHtml(bin) {
+    var m = /boundary\s*=\s*"?([^"\r\n;]+)"?/i.exec(bin.slice(0, 4000));
+    if (!m) return null;
+    var parts = bin.split("--" + m[1]);
+    for (var i = 1; i < parts.length; i++) {
+      var part = parts[i], sep = /\r?\n\r?\n/.exec(part);
+      if (!sep) continue;
+      var head = part.slice(0, sep.index), body = part.slice(sep.index + sep[0].length);
+      if (!/content-type:\s*text\/html/i.test(head)) continue;
+      var enc = (/content-transfer-encoding:\s*([\w-]+)/i.exec(head) || [])[1] || "", cs = (/charset\s*=\s*"?([\w-]+)/i.exec(head) || [])[1];
+      var bytes = /quoted-printable/i.test(enc) ? qpDecode(body) : /base64/i.test(enc) ? b64Decode(body) : binToBytes(body);
+      var html = decodeBytes(bytes, cs || "utf-8");
+      if (!cs) { var meta = /<meta[^>]+charset\s*=\s*"?([\w-]+)/i.exec(html.slice(0, 3000)); if (meta && !/utf-?8/i.test(meta[1])) html = decodeBytes(bytes, meta[1]); }
+      return html;
+    }
+    return null;
+  }
+  var ENT = { nbsp: " ", amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", aacute: "á", eacute: "é", iacute: "í", oacute: "ó", uacute: "ú", Aacute: "Á", Eacute: "É", Iacute: "Í", Oacute: "Ó", Uacute: "Ú", ntilde: "ñ", Ntilde: "Ñ", uuml: "ü", Uuml: "Ü", iquest: "¿", iexcl: "¡", ordm: "º", ordf: "ª", deg: "°", euro: "€", ndash: "–", mdash: "—", hellip: "…" };
+  function decodeEntities(t) {
+    return t.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, function (all, e) {
+      if (e.charAt(0) === "#") { var n = e.charAt(1).toLowerCase() === "x" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return isFinite(n) && n > 0 ? String.fromCodePoint(n) : all; }
+      return Object.prototype.hasOwnProperty.call(ENT, e) ? ENT[e] : all;
+    });
+  }
+  // Filas de todas las tablas de una página (texto de cada celda; colspan se completa con celdas vacías).
+  function htmlRows(html) {
+    var s = String(html || "").replace(/<!--[\s\S]*?-->/g, "").replace(/<(script|style|template|svg|noscript)\b[\s\S]*?<\/\1\s*>/gi, "");
+    var chunks = s.split(/<tr\b[^>]*>/i), rows = [];
+    for (var i = 1; i < chunks.length; i++) {
+      var tr = chunks[i].split(/<\/tr\s*>|<\/table\s*>/i)[0], cells = [], re = /<(td|th)\b([^>]*)>([\s\S]*?)(?=<(?:td|th)\b|<\/t[dh]\s*>|$)/gi, c;
+      while ((c = re.exec(tr))) {
+        var txt = decodeEntities(c[3].replace(/<br\s*\/?>/gi, " ").replace(/<[^>]*>/g, " ")).replace(/[\s\u00a0]+/g, " ").trim();
+        cells.push(txt);
+        var span = /colspan\s*=\s*["']?(\d+)/i.exec(c[2]), n = span ? Math.min(parseInt(span[1], 10), 30) : 1;
+        for (var k = 1; k < n; k++) cells.push("");
+      }
+      if (cells.some(function (x) { return x; })) rows.push(cells);
+    }
+    return rows;
+  }
+  // Texto visible de una página (para pasársela a la IA si no hay tablas legibles).
+  function htmlText(html) {
+    return decodeEntities(String(html || "").replace(/<(script|style|template|svg|noscript|head)\b[\s\S]*?<\/\1\s*>/gi, " ").replace(/<\/(p|div|tr|li|h\d)>/gi, "\n").replace(/<[^>]*>/g, " ")).replace(/[ \t\u00a0]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
+  }
+  // Archivo de página guardada (bin = un carácter por byte) → { html, rows }. Acepta .mhtml/.mht y .html/.htm.
+  function webPageRows(bin) {
+    var html = /^\s*(From:|MIME-Version:|Content-Type:\s*multipart)/i.test(bin.slice(0, 800)) ? mhtmlToHtml(bin) : decodeBytes(binToBytes(bin), (/<meta[^>]+charset\s*=\s*"?([\w-]+)/i.exec(bin.slice(0, 3000)) || [])[1] || "utf-8");
+    if (html == null) return null;
+    return { html: html, rows: htmlRows(html) };
+  }
+  // Primera fila de encabezados de operaciones (fecha + al menos dos columnas más) dentro de una página con otras tablas.
+  function findHeaderRowAny(rows, max) {
+    for (var i = 0; i < Math.min(rows.length, max || 300); i++) { var m = guessColumns(rows[i].map(String)); if (Object.keys(m).length >= 3 && m.date != null) return i; }
+    return -1;
+  }
+  // Tenencia de un broker desde una tabla (Excel, CSV o página guardada): [{t, q, usd?}].
+  // Busca la fila de encabezados con ticker y cantidad; el ticker puede venir con la descripción ("BABAD Cedear Alibaba…").
+  // usd: el valor de la fila si la columna de valor está en dólares (US$, u$s).
+  var VALUE_COLS = ["valorizado", "v. actual", "valor actual", "valuacion", "monto valorizado", "tenencia valorizada", "valor de mercado"];
+  function holdingRows(rows) {
+    var hi = -1, map = null;
+    for (var i = 0; i < Math.min(rows.length, 300); i++) { var m = guessColumns((rows[i] || []).map(String)); if (m.ticker != null && m.qty != null) { hi = i; map = m; break; } }
+    if (hi < 0) return null;
+    var H = rows[hi].map(norm), vi = -1;
+    VALUE_COLS.some(function (kw) { for (var j = 0; j < H.length; j++) if (H[j] === kw || H[j].indexOf(kw) === 0) { vi = j; return true; } return false; });
+    var out = [];
+    rows.slice(hi + 1).forEach(function (r) {
+      var raw = String(r[map.ticker] == null ? "" : r[map.ticker]).trim(), t = isPlainTicker(raw) ? raw : raw.split(/\s+/)[0];
+      if (!isPlainTicker(t)) return;
+      var q = parseNum(r[map.qty]);
+      if (!(q > 0)) return;
+      var row = { t: t.toUpperCase(), q: q };
+      if (vi >= 0) { var c = String(r[vi] == null ? "" : r[vi]); if (/u\$s|us\$|usd/i.test(c)) { var v = parseNum(c); if (v != null) row.usd = v; } }
+      out.push(row);
+    });
+    return out;
+  }
+
+  var api = { mhtmlToHtml: mhtmlToHtml, htmlRows: htmlRows, htmlText: htmlText, webPageRows: webPageRows, holdingRows: holdingRows, findHeaderRowAny: findHeaderRowAny, AI_TYPES: AI_TYPES, AI_MAP: AI_MAP, aiRows: aiRows, norm: norm, parseNum: parseNum, parseDate: parseDate, detectDateOrder: detectDateOrder, splitCSV: splitCSV, guessColumns: guessColumns, findHeaderRow: findHeaderRow, guessType: guessType, guessCurrency: guessCurrency, buildOps: buildOps, pickTickerColumns: pickTickerColumns, cleanId: cleanId, suggestSymbol: suggestSymbol, originTicker: originTicker, movementRows: movementRows, movFormat: movFormat, isPlainTicker: isPlainTicker, titleName: titleName, KNOWN: KNOWN, parseFlows: parseFlows, COLS: COLS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Importer = api;
 })(typeof window !== "undefined" ? window : this);
