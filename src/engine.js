@@ -1088,11 +1088,31 @@
     return { from: { date: p0.date, v: p0.p }, to: { date: p1.date, v: p1.p }, pct: p1.p / p0.p - 1, kind: vs.kind, sym: vs.sym };
   }
   // Precio de una operación expresado como la vista (para marcar compras y ventas en el gráfico del activo).
+  function nearOrAfter(series, d, tol) {
+    var pr = priceNear(series, d, tol);
+    if (pr) return pr;
+    var ks = Object.keys(series || {}).filter(function (x) { return x > d && daysBetween(d, x) <= tol; }).sort();
+    return ks.length ? priceAt(series, ks[0]) : null;
+  }
   function opViewPrice(state, op) {
     var id = op.assetId, a = (state.assets || {})[id] || {}, vs = viewSeries(state, id), fx = { mep: num(op.fxMep), ccl: num(op.fxCcl) };
     if (!(fx.mep > 0) || !(fx.ccl > 0)) { var f = fxAt(state.fx || {}, op.date); if (f) { if (!(fx.mep > 0)) fx.mep = f.mep; if (!(fx.ccl > 0)) fx.ccl = f.ccl; } }
     var p = num(op.price) / mergeFactor(state.assets || {}, id);
     if (!isNum(p)) return null;
+    // Método general: la operación relativa al cierre propio más cercano (en su moneda), llevada a la escala de la vista
+    // de ese día. Sirve para todos los casos: precio de origen sin ratio cargado, cambios de ratio y splits (la vista ya
+    // está ajustada y el cierre propio no), acciones del exterior unificadas con su CEDEAR.
+    var own = nearOrAfter((state.prices || {})[id] || {}, op.date, 5);
+    if (own && own.p > 0) {
+      var rel = null, ccy = a.priceCurrency || "ARS";
+      if (op.currency === ccy) rel = p / own.p;
+      else {
+        var ownRaw = priceInMep(Object.assign({}, own, { k: 1 }), a, state.fx || {}), opMep = toUSD(p, op.currency, fx);
+        if (ownRaw && ownRaw.v > 0 && isNum(opMep)) rel = opMep / ownRaw.v;
+      }
+      var vv = nearOrAfter(vs.series, own.date, 5);
+      if (isNum(rel) && vv && vv.p > 0) return rel * vv.p;
+    }
     if (vs.kind === "origen" || vs.kind === "calc") {
       var ratio = num(a.ratio) > 0 ? num(a.ratio) : null;
       if (!ratio) return null;

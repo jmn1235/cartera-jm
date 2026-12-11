@@ -81,8 +81,13 @@ test("Variaciones con la vista: % del activo de origen; el precio propio sigue e
 });
 test("Compras en el gráfico del activo: el precio de la operación pasado a la vista", () => {
   const st = base();
-  close(E.opViewPrice(st, { assetId: "BRKB", date: "2026-12-03", type: "buy", qty: 10, price: 45000, currency: "ARS", fxMep: 1660, fxCcl: 1750 }), 45000 * 22 / 1750);
-  close(E.opViewPrice(st, { assetId: "BRKB", date: "2026-12-03", type: "buy", qty: 10, price: 27.3, currency: "USD_MEP", fxMep: 1660, fxCcl: 1750 }), 27.3 * 22 * 1660 / 1750);
+  // relativa al cierre del CEDEAR ese día (45.640) y llevada al precio de BRK-B (510)
+  close(E.opViewPrice(st, { assetId: "BRKB", date: "2026-12-03", type: "buy", qty: 10, price: 45000, currency: "ARS", fxMep: 1660, fxCcl: 1750 }), 45000 / 45640 * 510);
+  close(E.opViewPrice(st, { assetId: "BRKB", date: "2026-12-03", type: "buy", qty: 10, price: 27.3, currency: "USD_MEP", fxMep: 1660, fxCcl: 1750 }), 27.3 / (45640 / 1662.3) * 510);
+  // sin ratio cargado igual se marca (BABA, GLD): el ratio no hace falta con este método
+  delete st.assets.BRKB.ratio;
+  close(E.opViewPrice(st, { assetId: "BRKB", date: "2026-11-26", type: "buy", qty: 10, price: 44500, currency: "ARS", fxMep: 1600 }), 44500 / 44000 * 500);
+  st.assets.BRKB.ratio = 22;
   // antes de un cambio de ratio, la operación se convierte con el ratio de ese momento
   st.adj = { BRKB: [["2026-06-01", 2]] };
   close(E.opViewPrice(st, { assetId: "BRKB", date: "2026-05-02", type: "buy", qty: 1, price: 45000, currency: "ARS", fxMep: 1660, fxCcl: 1750 }), 45000 * 11 / 1750);
@@ -122,4 +127,16 @@ test("Cambio de ratio cargado como operación (YPFD 9:1): la vista ajusta los ci
   // si el paquete de precios ya trae el ajuste, no se aplica dos veces
   st.adj = { YPFD: [["2026-08-03", 10]] }; st.prices = { YPFD: E.cleanSeries(st.prices.YPFD, st.adj.YPFD).series };
   close(E.variationView(st, "YPFD", "2026-07-31", "2026-08-10").pct, 0);
+});
+
+test("Compras en el gráfico con cambio de ratio cargado (YPFD 9:1): la marca queda sobre la curva ajustada", () => {
+  const st = {
+    assets: { YPFD: { id: "YPFD", type: "accion_ar", priceCurrency: "ARS" } },
+    prices: { YPFD: ser({ "2025-06-11": 35000, "2026-07-31": 83000, "2026-08-03": 8105, "2026-08-10": 8300 }) },
+    fx: { "2025-06-11": { mep: 1200 }, "2026-07-31": { mep: 1300 }, "2026-08-03": { mep: 1300 }, "2026-08-10": { mep: 1300 } },
+    ops: [{ id: "s", date: "2026-08-03", type: "split", assetId: "YPFD", factor: 10, broker: "IOL" }]
+  };
+  const m = E.opViewPrice(st, { assetId: "YPFD", date: "2025-06-11", type: "buy", qty: 10, price: 35500, currency: "ARS", fxMep: 1200 });
+  close(m, 35500 / 35000 * (35000 / 10 / 1200)); // ≈ US$ 2,96, no US$ 29,6
+  close(E.viewSeries(st, "YPFD").series["2025-06-11"].p, 35000 / 10 / 1200);
 });
