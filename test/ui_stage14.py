@@ -95,6 +95,20 @@ with sync_playwright() as p:
             check(True, f"paquete: precio en vivo del {fx[0]}, MEP de argentinadatos ese día: {fx[1]}")
         if name.startswith("celular"):
             pg.evaluate("location.hash='variaciones'"); pg.wait_for_timeout(500)
+            # orden elegible en el celular: por el año, de mayor a menor y al revés
+            def card_pcts(k):
+                return pg.evaluate("""(k) => [...document.querySelectorAll('.vcards .vcard')].map(c => { const i = ['w1','m1','m3','ytd','y1'].indexOf(k); const t = c.querySelectorAll('.vc-chip .heat')[i].textContent.replace('%','').replace('−','-').replace(/\\./g,'').replace(',','.'); return isNaN(parseFloat(t)) ? null : parseFloat(t); })""", k)
+            pg.select_option("#v-sortk", "ytd"); pg.wait_for_timeout(300)
+            a = [x for x in card_pcts("ytd") if x is not None]
+            check(a == sorted(a, reverse=True) and len(a) >= 3, f"{name}: ordena por el año de mayor a menor {a}")
+            check("De mayor a menor" in pg.inner_text(".vsort-mob"), f"{name}: botón del sentido del orden")
+            pg.click('[data-act="v-sortdir"]'); pg.wait_for_timeout(300)
+            b2 = [x for x in card_pcts("ytd") if x is not None]
+            check(b2 == sorted(b2), f"{name}: al tocar el botón, de menor a mayor {b2}")
+            pg.select_option("#v-sortk", "id"); pg.wait_for_timeout(300)
+            ids = pg.evaluate("[...document.querySelectorAll('.vcards .vcard .tk')].map(e => e.textContent)")
+            check(ids == sorted(ids), f"{name}: por activo de la A a la Z {ids}")
+            pg.select_option("#v-sortk", "ytd"); pg.wait_for_timeout(300)
             pg.screenshot(path=str(SHOTS / f"variaciones-{name}.png"), full_page=True)
             sw = pg.evaluate("document.documentElement.scrollWidth"); check(sw <= vp["width"] + 1, f"{name}: sin desborde horizontal ({sw}px)")
             pg.evaluate("location.hash='activo-BRKB'"); pg.wait_for_timeout(400)

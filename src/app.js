@@ -1232,11 +1232,15 @@
       }
     });
     h += "</tbody></table></div>";
-    // Tarjetas para celular
+    // Tarjetas para celular: orden elegible (en la computadora se ordena tocando los encabezados de la tabla)
+    var sortOpts = [["id", "Activo (A-Z)"]].concat(E.REF_KEYS.map(function (k) { return [k, "Variación " + E.REF_LABEL[k].toLowerCase()]; }));
+    var srtOn = u.mode === "all", pctKey = u.sortKey !== "id";
+    h += '<div class="vsort-mob"><div class="field"><label for="v-sortk">Ordenar por</label>' + sel("v-sortk", srtOn ? u.sortKey : "", (srtOn ? [] : [["", "Según el filtro"]]).concat(sortOpts)) + "</div>" +
+      (srtOn ? '<button type="button" class="btn sec small" data-act="v-sortdir" aria-label="Cambiar el orden">' + (pctKey ? (u.sortDir < 0 ? "↓ De mayor a menor" : "↑ De menor a mayor") : (u.sortDir < 0 ? "Z → A" : "A → Z")) + "</button>" : "") + "</div>";
     h += '<ul class="vcards">' + rows.map(function (r) {
       var open = !!u.open[r.id];
       return '<li class="vcard"><button type="button" class="vc-head" data-act="v-open" data-id="' + esc(r.id) + '" aria-expanded="' + open + '"><span class="pc-l"><span class="tk">' + esc(r.id) + "</span> " + typeTag(r.asset) + '<span class="sub">' + esc(r.asset.name || "") + '</span></span><span class="pc-r num">' + (r.now ? viewPriceTxt(r) + '<span class="dim">' + fDateS(r.now.date) + "</span>" : "—") + "</span></button>" +
-        '<div class="vc-chips">' + E.REF_KEYS.map(function (k) { var x = r.v[k]; return '<span class="vc-chip' + (k === rk ? " sel" : "") + '"><small>' + E.REF_SHORT[k] + "</small>" + (isNum(x.pct) ? '<span class="heat" style="' + heatStyle(x.pct) + '">' + fPct(x.pct) + "</span>" : '<span class="heat na">—</span>') + "</span>"; }).join("") + "</div>" +
+        '<div class="vc-chips">' + E.REF_KEYS.map(function (k) { var x = r.v[k]; return '<span class="vc-chip' + (srtOn && pctKey ? (k === u.sortKey ? " sel" : "") : (k === rk ? " sel" : "")) + '"><small>' + E.REF_SHORT[k] + "</small>" + (isNum(x.pct) ? '<span class="heat" style="' + heatStyle(x.pct) + '">' + fPct(x.pct) + "</span>" : '<span class="heat na">—</span>') + "</span>"; }).join("") + "</div>" +
         (open ? '<div class="pc-det">' + E.REF_KEYS.map(function (k) { var x = r.v[k]; return '<p style="margin:6px 0;font-size:13px"><b>' + E.REF_LABEL[k] + ":</b> " + (isNum(x.pct) ? fDate(x.from.date) + " → " + fDate(x.to.date) + (r.kind === "mep" && x.from.k !== 1 ? " (ajustado por cambio de ratio)" : "") : esc(x.reason || "Sin dato")) + "</p>"; }).join("") + "</div>" : "") + "</li>";
     }).join("") + "</ul>";
     if (!rows.length) h += '<p class="dim">Ningún activo cumple el filtro en este período.</p>';
@@ -3754,6 +3758,7 @@
       case "close-more": S.more = false; moreSheet(); return;
       case "v-range": S.ui.v.range = v; if (S.ui.v.mode === "all") { S.ui.v.sortKey = v; S.ui.v.sortDir = 1; } saveUi(); render(); return;
       case "v-sort": { var vk = t.getAttribute("data-k"); if (S.ui.v.mode !== "all") { S.ui.v.mode = "all"; } if (S.ui.v.sortKey === vk) S.ui.v.sortDir *= -1; else { S.ui.v.sortKey = vk; S.ui.v.sortDir = vk === "id" ? 1 : 1; } saveUi(); render(); return; }
+      case "v-sortdir": S.ui.v.sortDir = (S.ui.v.sortDir || 1) * -1; saveUi(); render(); return;
       case "v-open": S.ui.v.open[id] = !S.ui.v.open[id]; render(); return;
       case "evo-all": S.ui.evoAll = !S.ui.evoAll; render(); return;
       case "evo-range": S.ui.evo = { range: v }; saveUi(); render(); return;
@@ -3825,6 +3830,7 @@
     else if (t.id === "o-type") { S.ui.ops.type = t.value; render(); }
     else if (t.id === "o-broker") { S.ui.ops.broker = t.value; render(); }
     else if (t.id === "o-asset") { S.ui.ops.asset = t.value; render(); }
+    else if (t.id === "v-sortk") { if (t.value) { S.ui.v.mode = "all"; S.ui.v.sortKey = t.value; S.ui.v.sortDir = t.value === "id" ? 1 : -1; saveUi(); render(); } }
     else if (/^v-(mode|n|dir|broker|type|lynch)$/.test(t.id)) { S.ui.v[t.id.slice(2)] = t.value; saveUi(); render(); }
     else if (S.imp && t.id === "imp-file" && t.files && t.files[0]) impReadFile(t.files[0]);
     else if (S.imp && t.id === "imp-broker") { S.imp.broker = t.value; if (S.imp.rows) impApplyProfile(); render(); }
