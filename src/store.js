@@ -23,7 +23,7 @@
 
   function Store() {
     this.db = null;
-    this.state = { assets: {}, ops: [], prices: {}, priceMeta: {}, fx: {}, bench: {}, jobs: [], worker: null, settings: DEFAULT_SETTINGS, audit: [], reports: [], theses: {}, reviews: {}, summaries: {} };
+    this.state = { assets: {}, ops: [], prices: {}, priceMeta: {}, fx: {}, bench: {}, jobs: [], worker: null, backup: {}, settings: DEFAULT_SETTINGS, audit: [], reports: [], theses: {}, reviews: {}, summaries: {} };
     this.ready = { assets: false, ops: false, prices: false, fx: false, settings: false };
     this.listeners = [];
     this.error = null;
@@ -92,6 +92,8 @@
       }, function () { /* colección opcional */ });
     });
 
+    // estado del respaldo en Google Drive (todos los dispositivos ven el mismo aviso)
+    db.doc("config/backup").onSnapshot(function (s) { self.state.backup = s.exists ? s.data() : {}; self._emit(); }, function () { /* */ });
     db.doc("config/worker").onSnapshot(function (s) { self.state.worker = s.exists ? s.data() : null; self._emit(); }, function () { /* */ });
     db.doc("config/autoJob").onSnapshot(function (s) { self.state.autoJob = s.exists ? s.data() : null; self.state.autoJobLoaded = true; self._emit(); }, function () { self.state.autoJobLoaded = true; });
 
@@ -297,6 +299,7 @@
   /* ---------- Configuración ---------- */
   // Etapa 7: programación del Actualizador y plantilla del pedido programado
   Store.prototype.saveSchedule = function (sched) { return this._merge("config/worker", { schedule: sched }); };
+  Store.prototype.saveBackupCfg = function (patch) { return this._merge("config/backup", patch); };
   Store.prototype.saveAutoJob = function (items) { return this.db.doc("config/autoJob").set({ items: items, updatedAt: new Date().toISOString() }); };
   Store.prototype.saveSettings = function (patch) {
     return this._merge("settings/main", patch);

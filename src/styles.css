@@ -616,3 +616,22 @@ td.num small{display:block;font-size:11.5px}
 .panel h2.h3,.tm-head h2.h3{margin:0 0 10px;font:700 15px/1.3 var(--f-body);color:var(--ink)}.tm-head h2.h3{margin:0}
 
 .ptable th,.ptable td{padding-left:9px;padding-right:9px}
+
+/* respaldo en Google Drive */
+.bk-banner{margin:0 0 14px;align-items:center}
+.bk-banner .bk-ico{font-size:20px;line-height:1}
+.bk-banner .btn{margin-left:auto}
+.bk-banner .icon-btn{flex:none}
+.bk-err{color:var(--dn);margin:6px 0;font-size:13.5px}
+.bk-err a{color:inherit;font-weight:600}
+.bk-panel{margin-top:0}
+.bk-panel b.warn{color:var(--warn)}
+.bk-panel b.up{color:var(--up)}
+.bk-cfg{display:flex;flex-wrap:wrap;gap:12px 18px}
+.bk-cfg .field{margin:0;min-width:150px}
+.bk-cfg input[type=number]{width:110px}
+.bk-cfg small{display:block;margin-top:3px;font-size:12px}
+.rtable td.up{color:var(--up);font-weight:600}
+.tc-tip .tc-op{display:block;margin-top:6px;padding-top:6px;border-top:1px solid var(--rule);font-size:12.5px;line-height:1.35;white-space:normal;max-width:260px}
+.tc-tip .tc-op b{color:var(--up)}.tc-tip .tc-op.dn b{color:var(--dn)}
+@media (max-width:700px){.keyform{grid-template-columns:1fr!important}.keyform .lbl-spacer{display:none}.keyform .btn{white-space:normal}}

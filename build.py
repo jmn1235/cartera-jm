@@ -7,7 +7,7 @@ R = pathlib.Path(__file__).parent
 src, web, dist = R / "src", R / "web", R / "dist"
 if dist.exists(): shutil.rmtree(dist)
 dist.mkdir()
-order = ["engine.js", "importer.js", "store.js", "platform.js", "app.js"]
+order = ["engine.js", "importer.js", "backup.js", "store.js", "platform.js", "app.js"]
 bundle = "\n;\n".join((src / f).read_text() for f in order)
 css = (src / "styles.css").read_text()
 ver = hashlib.sha1((bundle + css).encode()).hexdigest()[:10]
@@ -26,7 +26,7 @@ test = ("<!doctype html><html lang=es><head><meta charset=utf-8><meta name=viewp
         "<title>Cartera JM</title><style>" + css + "</style>"
         "<script>" + mock + "</script>"
         "<script>window.CARTERA_CONFIG={root:'',dataRepo:'',analystSchedule:'8:30 y 18:30 de los días hábiles',analystTask:'Cartera JM · Analista'};"
-        "window.__platformMock={firestore:window.__mockDb,root:'',bundle:window.__bundle||null,user:{uid:'u1',email:'jm@example.com'}};"
+        "window.__platformMock={firestore:window.__mockDb,root:'',bundle:window.__bundle||null,user:{uid:'u1',email:'jm@example.com'},driveToken:window.__driveToken||null,driveAuthError:window.__driveAuthError||null};"
         "if(window.__testKey){try{localStorage.setItem('cartera.anthropicKey',window.__testKey)}catch(e){}}</script>"
         "</head><body><div id=\"root\"></div>"
         "<script>" + vend("xlsx.full.min.js") + "</script><script>" + vend("pdf.worker.min.js") + "</script><script>" + vend("pdf.min.js") + "</script>"

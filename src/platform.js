@@ -201,6 +201,12 @@
     var VIRTUAL = { prices: virtualPrices, fx: virtualFx, bench: virtualBench };
 
     return {
+      // Todo lo que hay en Firestore de esas colecciones (sin los precios del repositorio): { colección: { id: datos } }
+      dump: function (colls) {
+        return Promise.all(colls.map(function (c) {
+          return fs.collection(full(c)).get().then(function (q) { var m = {}; q.docs.forEach(function (d) { m[d.id] = d.data(); }); return [c, m]; });
+        })).then(function (pairs) { var o = {}; pairs.forEach(function (x) { o[x[0]] = x[1]; }); return o; });
+      },
       doc: function (p) { return wrapDoc(fs.doc(full(p))); },
       collection: function (p) {
         var w = wrapQuery(fs.collection(full(p)));
@@ -377,6 +383,59 @@
       });
     };
   }
+  /* ---------------- permiso de Google Drive (respaldo) ----------------
+     Scope drive.file: la app solo ve los archivos que ella misma crea. Se pide reautenticando al usuario ya logueado
+     (ventana emergente; si el celular la bloquea, redirección y se sigue al volver). El token se guarda en memoria ~50 min. */
+  var DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file", DRIVE_FLAG = "cartera.driveAuth", driveTok = null;
+  function driveAuthError(e) {
+    var c = e && e.code || "";
+    var err = function (code, msg) { var x = new Error(msg); x.code = code; return x; };
+    if (/popup-closed-by-user|cancelled-popup-request|user-cancelled|access-denied/.test(c)) return err("not_granted", "No se dio el permiso para Google Drive (se cerró la ventana de Google). Tocá Respaldar y aceptá el acceso a Drive.");
+    if (/network-request-failed/.test(c)) return err("offline", "Sin conexión: no se pudo pedir el permiso a Google. Revisá internet y volvé a intentar.");
+    if (/user-mismatch/.test(c)) return err("mismatch", "En la ventana de Google elegí la misma cuenta con la que entraste a la app (" + ((W.user && W.user.email) || "") + ").");
+    return err("auth", "Google no dio el permiso para Drive: " + (e && e.message || c || "error desconocido"));
+  }
+  function driveProvider() {
+    var prov = new window.firebase.auth.GoogleAuthProvider();
+    prov.addScope(DRIVE_SCOPE);
+    if (W.user && W.user.email) prov.setCustomParameters({ login_hint: W.user.email });
+    return prov;
+  }
+  W.driveToken = function (opts) {
+    opts = opts || {};
+    if (MOCK) return MOCK.driveAuthError ? Promise.reject(driveAuthError({ code: MOCK.driveAuthError })) : MOCK.driveToken ? Promise.resolve(MOCK.driveToken) : Promise.reject(driveAuthError({ code: "auth/internal-error", message: "sin token de prueba" }));
+    if (!opts.force && driveTok && Date.now() < driveTok.exp) return Promise.resolve(driveTok.token);
+    var u = window.firebase.auth().currentUser;
+    if (!u) return Promise.reject(driveAuthError({ code: "auth/no-current-user", message: "No hay sesión iniciada" }));
+    var prov = driveProvider();
+    return u.reauthenticateWithPopup(prov).then(function (res) {
+      var t = res && res.credential && res.credential.accessToken;
+      if (!t) throw driveAuthError({ code: "auth/no-token", message: "Google no devolvió el permiso" });
+      driveTok = { token: t, exp: Date.now() + 50 * 60 * 1000 };
+      return t;
+    }, function (e) {
+      if (e && /popup-blocked|operation-not-supported/.test(e.code || "")) {
+        try { sessionStorage.setItem(DRIVE_FLAG, "1"); } catch (x) { /* */ }
+        return u.reauthenticateWithRedirect(prov).then(function () { return new Promise(function () { /* la página se va a Google */ }); });
+      }
+      throw driveAuthError(e);
+    });
+  };
+  W.driveForget = function () { driveTok = null; };
+  W.driveFetch = function (url, init) { return window.fetch(url, init); };
+  // Al volver de la redirección de Google: tomar el permiso y avisar a la app que siga solo con el respaldo.
+  function driveRedirectResume() {
+    var flag = null; try { flag = sessionStorage.getItem(DRIVE_FLAG); } catch (x) { /* */ }
+    if (!flag) return;
+    try { sessionStorage.removeItem(DRIVE_FLAG); } catch (x) { /* */ }
+    window.firebase.auth().getRedirectResult().then(function (res) {
+      var t = res && res.credential && res.credential.accessToken;
+      if (!t) return;
+      driveTok = { token: t, exp: Date.now() + 50 * 60 * 1000 };
+      W.driveResume = true;
+      try { window.dispatchEvent(new Event("cartera-drive-resume")); } catch (x) { /* */ }
+    }).catch(function (e) { W.driveResumeError = driveAuthError(e); try { window.dispatchEvent(new Event("cartera-drive-resume")); } catch (x) { /* */ } });
+  }
   W.signOut = function () { if (window.firebase && window.firebase.auth) window.firebase.auth().signOut().then(function () { location.reload(); }); };
 
   function start() {
@@ -401,6 +460,7 @@
       if (caps.db) return;
       caps.db = makeDb(fs, CFG.root || "carteras/jm");
       W.loadMarket().catch(function () { /* la app muestra el error */ });
+      driveRedirectResume();
       resolveReady();
     });
   }

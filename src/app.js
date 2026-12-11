@@ -219,7 +219,8 @@
     var fn = { inicio: vInicio, resumen: vResumen, cartera: vCartera, variaciones: vVariaciones, evolucion: vEvolucion, rentafija: vRentaFija, asistente: vAsistente, operaciones: vOps, importar: vImportar, conciliar: vConciliar, activos: vActivos, precios: vPrecios, ajustes: vAjustes, activo: vActivo, informes: vInformes, diario: vDiario, ips: vIps, impuestos: vImpuestos, guia: vGuia }[S.view];
     var html = fn(), stb = subtabs();
     if (stb) { var k = html.indexOf("</header>"); html = k >= 0 ? html.slice(0, k + 9) + stb + html.slice(k + 9) : stb + html; }
-    main.innerHTML = html;
+    main.innerHTML = bkBanner() + html;
+    bkMaybeResume();
     afterRender();
   }
   function afterRender() {
@@ -867,14 +868,14 @@
     var h = ph("Ajustes", "Actualización automática, brokers y respaldo de tus datos.");
     h += schedPanel();
     h += migPanel();
-    h += '<div class="grid2"><section class="panel"><h2 style="margin:0 0 6px;font-size:17px;color:var(--ink)">Brokers</h2><p class="dim" style="margin:0 0 12px;font-size:13.5px">Aparecen como opciones al cargar operaciones.</p>' +
+    h += bkPanel();
+    h += '<div class="grid2" style="margin-top:16px"><section class="panel"><h2 style="margin:0 0 6px;font-size:17px;color:var(--ink)">Brokers</h2><p class="dim" style="margin:0 0 12px;font-size:13.5px">Aparecen como opciones al cargar operaciones.</p>' +
       '<div class="chips" style="margin-bottom:12px">' + brokers.map(function (b) { return '<span class="chip" style="cursor:default">' + esc(b) + ' <button type="button" class="icon-btn" style="width:22px;height:22px" data-act="rm-broker" data-v="' + esc(b) + '" aria-label="Quitar ' + esc(b) + '">' + ICON.close + "</button></span>"; }).join("") + "</div>" +
       '<form id="broker-form" style="display:flex;gap:8px" novalidate><input type="text" id="broker-new" placeholder="Nombre del broker" aria-label="Nuevo broker"><button type="submit" class="btn sec">Agregar</button></form></section>';
-    h += '<section class="panel"><h2 style="margin:0 0 6px;font-size:17px;color:var(--ink)">Respaldo</h2><p class="dim" style="margin:0 0 12px;font-size:13.5px">Descargá todos tus datos (activos, operaciones, precios y dólar) en un archivo JSON. Guardalo cada tanto como copia de seguridad.</p>' +
+    h += '<section class="panel"><h2 style="margin:0 0 6px;font-size:17px;color:var(--ink)">Descargar respaldo</h2><p class="dim" style="margin:0 0 12px;font-size:13.5px">Descargá todos tus datos (activos, operaciones, precios y dólar) en un archivo JSON. Guardalo cada tanto como copia de seguridad.</p>' +
       '<p style="margin:0 0 12px;font-size:14px">' + Object.keys(st.assets).length + " activos · " + st.ops.length + " operaciones · " + Object.keys(st.prices).length + " series de precios · " + Object.keys(st.fx).length + " días de dólar</p>" +
       (S.caps.downloads ? '<div style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" class="btn" data-act="export">Descargar respaldo (JSON)</button><button type="button" class="btn sec" data-act="export-xlsx">Exportar a Excel</button><button type="button" class="btn sec" data-act="export-csv">Operaciones en CSV</button></div>' : '<p class="dim">La descarga no está disponible en esta vista.</p>') + "</section></div>";
-    h += '<section class="panel" style="margin-top:16px"><h2 style="margin:0 0 6px;font-size:17px;color:var(--ink)">Restaurar un respaldo</h2><p class="dim" style="margin:0 0 12px;font-size:13.5px">Elegí un archivo JSON descargado de esta app. Se agregan los activos y operaciones que falten (no se borra ni se pisa nada que ya tengas) y se completan precios y dólar.</p>' +
-      (S.restore ? '<div class="preview"><span>Respaldo del ' + esc((S.restore.exportedAt || "").slice(0, 10).split("-").reverse().join("/")) + ": <b>" + Object.keys(S.restore.assets || {}).length + " activos · " + (S.restore.ops || []).length + " operaciones</b></span><span class=\"dim\">Se agregan " + Object.keys(S.restore.assets || {}).filter(function (k) { return !st.assets[k]; }).length + " activos y " + (S.restore.ops || []).filter(function (o) { return !st.ops.some(function (x) { return x.id === o.id; }); }).length + ' operaciones que no están cargadas.</span><div style="display:flex;gap:8px;margin-top:6px"><button type="button" class="btn" data-act="restore-go"' + (S.restoring ? " disabled" : "") + ">" + (S.restoring ? "Restaurando…" : "Restaurar") + '</button><button type="button" class="btn sec" data-act="restore-cancel">Cancelar</button></div></div>' : '<input type="file" id="restore-file" accept=".json,application/json" aria-label="Archivo de respaldo">') + "</section>";
+    h += '<section class="panel" style="margin-top:16px"><h2 style="margin:0 0 6px;font-size:17px;color:var(--ink)">Restaurar desde respaldo</h2><p class="dim" style="margin:0 0 12px;font-size:13.5px">Elegí un archivo .json de esta app (de tu carpeta de Drive o descargado). Antes de agregar nada vas a ver, por colección, cuántos registros trae el archivo, cuántos tenés hoy y cuántos faltan.</p>' + restoreHtml() + "</section>";
     h += delPanel();
     return h;
   }
@@ -1105,7 +1106,7 @@
       { done: !!(lastP && lastP.status === "done"), title: "Actualizá precios", txt: "El Actualizador copia los cierres de tus posiciones, el dólar MEP y CCL y los benchmarks desde el repositorio de precios. Tarda uno o dos minutos.", nav: "precios" },
       { done: sc.mode !== "off", title: "Programá la actualización automática", txt: sc.mode !== "off" ? E.schedLabel(sc) + "." : "Por ejemplo, días hábiles a las 18:25. El botón sigue funcionando igual.", nav: "ajustes" },
       { done: !bonds.length || bonds.every(function (p) { return (p.asset.flows || []).length; }), title: "Cargá el flujo de fondos de tus bonos", txt: bonds.length ? "Para la TIR, el calendario de cobros y el aviso de cupones sin cargar." : "No tenés bonos: no hace falta.", nav: "rentafija" },
-      { done: !!(st.settings && st.settings.lastBackupAt), title: "Descargá un respaldo", txt: st.settings && st.settings.lastBackupAt ? "Último: " + whenTxt(st.settings.lastBackupAt) + ". Repetilo cada tanto." : "Un archivo JSON con todos tus datos, por las dudas.", nav: "ajustes" }
+      { done: !!((st.backup && st.backup.ultimo) || (st.settings && st.settings.lastBackupAt)), title: "Respaldá tus datos", txt: st.backup && st.backup.ultimo ? "Último respaldo en Drive: " + whenTxt(st.backup.ultimo) + ". La app te avisa cuando toca el próximo." : st.settings && st.settings.lastBackupAt ? "Última descarga: " + whenTxt(st.settings.lastBackupAt) + ". Podés respaldar en Google Drive desde Ajustes." : "En Google Drive (Ajustes › Respaldar ahora en Drive) o descargando un archivo JSON.", nav: "ajustes" }
     ];
   }
   function vGuia() {
@@ -1446,12 +1447,12 @@
     });
     if (o.dots) body += pts.map(function (p) { var s = o.series[0]; return isNum(p[s.k]) ? '<circle cx="' + x(p.date).toFixed(1) + '" cy="' + y(p[s.k]).toFixed(1) + '" r="2.2" fill="' + s.color + '"/>' : ""; }).join("");
     o.series.forEach(function (s) { if (s.end !== false && isNum(lastP[s.k])) body += '<circle cx="' + x(lastP.date).toFixed(1) + '" cy="' + y(lastP[s.k]).toFixed(1) + '" r="4" fill="' + s.color + '" stroke="var(--surface)" stroke-width="2"/>'; });
-    (o.marks || []).forEach(function (m) { body += '<circle cx="' + x(m.date).toFixed(1) + '" cy="' + y(m.v).toFixed(1) + '" r="5.5" fill="' + (m.sell ? "var(--dn)" : "var(--up)") + '" stroke="var(--surface)" stroke-width="2"><title>' + (m.sell ? "Venta" : "Compra") + " " + fDate(m.date) + ": " + esc(o.fmtTip(m.v)) + "</title></circle>"; });
+    (o.marks || []).forEach(function (m) { body += '<circle cx="' + x(m.date).toFixed(1) + '" cy="' + y(m.v).toFixed(1) + '" r="5.5" fill="' + (m.sell ? "var(--dn)" : "var(--up)") + '" stroke="var(--surface)" stroke-width="2"><title>' + esc(m.info ? markTxt(m) : (m.sell ? "Venta" : "Compra") + " " + fDate(m.date) + ": " + o.fmtTip(m.v)) + "</title></circle>"; });
     if (o.peak && o.peak.date !== lastP.date && isNum(o.peak.v)) {
       var px = x(o.peak.date), py = y(o.peak.v), anchor = px > W - 160 ? "end" : px < L + 120 ? "start" : "middle";
       body += '<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="4.5" fill="var(--up)" stroke="var(--surface)" stroke-width="2"/><text x="' + px.toFixed(1) + '" y="' + (py - 10).toFixed(1) + '" text-anchor="' + anchor + '" font-size="12" font-weight="600" fill="var(--ink)">' + esc(o.peak.label) + "</text>";
     }
-    CH[o.id] = { d0: d0, span: span, L: L, R: R, W: W, T: T, B: B, H: H, pts: pts, series: o.series, fmtTip: o.fmtTip, tipExtra: o.tipExtra, onRange: o.onRange };
+    CH[o.id] = { d0: d0, span: span, L: L, R: R, W: W, T: T, B: B, H: H, pts: pts, series: o.series, fmtTip: o.fmtTip, tipExtra: o.tipExtra, onRange: o.onRange, marks: (o.marks || []).filter(function (m) { return m.info; }) };
     var svg = '<svg class="tc-svg" data-tc="' + o.id + '" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(o.aria || "") + " entre el " + fDate(d0) + " y el " + fDate(d1) + '">' + g + xl + body +
       '<line class="tc-x" x1="0" x2="0" y1="' + T + '" y2="' + (H - B) + '" stroke="var(--ink3)" stroke-width="1" visibility="hidden"/><rect x="' + L + '" y="' + T + '" width="' + (W - L - R) + '" height="' + (H - T - B) + '" fill="transparent"/></svg>';
     return '<div class="tc" data-tc="' + o.id + '">' + svg + '<div class="evo-tip tc-tip" hidden></div>' + (o.full && o.full.length > 2 ? tcMini(o, W, L, R) : "") + "</div>";
@@ -1493,11 +1494,14 @@
     var r = svg.getBoundingClientRect(), sx = (ev.clientX - r.left) / r.width * g.W;
     if (sx < g.L || sx > g.W - g.R) { tip.hidden = true; svg.querySelector(".tc-x").setAttribute("visibility", "hidden"); return; }
     S.tcOn = id;
-    var target = E.addDays(g.d0, Math.round((sx - g.L) / (g.W - g.L - g.R) * g.span)), best = g.pts[0];
+    var target = E.addDays(g.d0, Math.round((sx - g.L) / (g.W - g.L - g.R) * g.span)), best = g.pts[0], mk = null, mkd = 1e9;
+    (g.marks || []).forEach(function (m) { var mx = g.L + (g.W - g.L - g.R) * E.daysBetween(g.d0, m.date) / g.span, dd = Math.abs(mx - sx); if (dd <= 10 && dd < mkd) { mk = m; mkd = dd; } });
+    if (mk) target = mk.date;
     g.pts.forEach(function (p) { if (p.date <= target) best = p; });
     var bx = g.L + (g.W - g.L - g.R) * E.daysBetween(g.d0, best.date) / g.span, ln = svg.querySelector(".tc-x");
     ln.setAttribute("x1", bx.toFixed(1)); ln.setAttribute("x2", bx.toFixed(1)); ln.setAttribute("visibility", "visible");
-    tip.innerHTML = "<strong>" + fDate(best.date) + (best.isOp ? " · operaste" : "") + "</strong>" + g.series.map(function (s) { return isNum(best[s.k]) ? '<div><i style="background:' + s.color + '"></i>' + esc(s.label) + "<b>" + esc(g.fmtTip(best[s.k], s.k)) + "</b></div>" : ""; }).join("") + (g.tipExtra ? g.tipExtra(best) : "");
+    tip.innerHTML = "<strong>" + fDate(best.date) + (best.isOp ? " · operaste" : "") + "</strong>" + g.series.map(function (s) { return isNum(best[s.k]) ? '<div><i style="background:' + s.color + '"></i>' + esc(s.label) + "<b>" + esc(g.fmtTip(best[s.k], s.k)) + "</b></div>" : ""; }).join("") + (g.tipExtra ? g.tipExtra(best) : "") +
+      (g.marks || []).filter(function (m) { return mk ? m.date === mk.date : m.date === best.date; }).map(function (m) { var i = m.info; return '<div class="tc-op ' + (m.sell ? "dn" : "up") + '"><b>' + esc(i.kind) + (m.date !== best.date ? " " + fDate(m.date) : "") + "</b> " + esc(i.qty) + "<br>a " + esc(i.price) + " · total " + esc(i.total) + (i.broker ? " · " + esc(i.broker) : "") + "</div>"; }).join("");
     tip.hidden = false;
     var bb = box.getBoundingClientRect(), px = bx / g.W * r.width + (r.left - bb.left);
     tip.style.left = Math.min(Math.max(8, px + 12), bb.width - tip.offsetWidth - 8) + "px"; tip.style.top = (r.top - bb.top + 30) + "px";
@@ -1839,7 +1843,7 @@
     }
     if (pts.length >= 2) {
       var marks = st.ops.filter(function (o) { return inGroup(id)(o) && (o.type === "buy" || o.type === "sell" || o.type === "opening") && o.date >= pts[0].date; }).map(function (o) {
-        var u = E.opViewPrice(st, Object.assign({}, o, { assetId: id, price: o.price / E.mergeFactor(st.assets, o.assetId) })); return isNum(u) ? { date: o.date, v: u, sell: o.type === "sell" } : null;
+        var u = E.opViewPrice(st, Object.assign({}, o, { assetId: id, price: o.price / E.mergeFactor(st.assets, o.assetId) })); return isNum(u) ? { date: o.date, v: u, sell: o.type === "sell", info: opMarkInfo(o) } : null;
       }).filter(Boolean);
       var cmp = assetCmp(), unit = isBond(a) ? "100 nominales" : "unidad";
       var ttl = vs.kind === "origen" ? "Precio de " + esc(vs.sym) + " en EE.UU. (US$)" : vs.kind === "calc" ? "Precio de " + esc(vs.sym) + " en US$ (calculado)" : vs.kind === "usd" ? "Precio en US$" : "Precio en dólar MEP";
@@ -1866,6 +1870,17 @@
     return h;
   }
 
+  // Detalle de una compra o venta para el gráfico: cantidad, precio de la operación, total (y en US$) y broker.
+  function opMarkInfo(o) {
+    var oa = store.state.assets[o.assetId] || {}, q = Number(o.qty) || 0, ccy = o.currency || "ARS";
+    var unitTxt = isBond(oa) ? "VN" : oa.type === "cedear" || oa.type === "cedear_etf" ? (/\.E$/.test(o.assetId) ? "acciones" : "CEDEARs") : "acciones";
+    var total = q * (Number(o.price) || 0) * (isBond(oa) ? 0.01 : 1), fx = { mep: Number(o.fxMep) || null, ccl: Number(o.fxCcl) || null };
+    if (!fx.mep) { var f = E.fxAt(store.state.fx, o.date); if (f) { fx.mep = f.mep; fx.ccl = fx.ccl || f.ccl; } }
+    var usd = E.toUSD(total, ccy, fx);
+    return { kind: o.type === "sell" ? "Venta" : o.type === "opening" ? "Saldo inicial" : "Compra", qty: fNum(q, q % 1 ? 2 : 0) + " " + unitTxt + (o.assetId !== S.ui.assetId ? " de " + o.assetId : ""),
+      price: fMoney(Number(o.price), ccy) + (isBond(oa) ? " por 100 VN" : " c/u"), total: fMoney(total, ccy) + (ccy !== "USD_MEP" && isNum(usd) ? " (" + fUSD(usd, { dec: 0 }) + ")" : ""), broker: o.broker || "" };
+  }
+  function markTxt(m) { var i = m.info; return i ? i.kind + " " + fDate(m.date) + ": " + i.qty + " a " + i.price + " · total " + i.total + (i.broker ? " · " + i.broker : "") : (m.sell ? "Venta" : "Compra") + " " + fDate(m.date); }
   // Período y comparación del gráfico del activo: recuadros de variación (1S…1A, Todo), minimapa (personalizado) y S&P 500 / benchmark.
   // Rendimiento "como Balanz": (valor − costo) ÷ costo, anualizado en forma simple con los días promedio de tenencia.
   function simpleAnnualTxt(id, s) {
@@ -1900,7 +1915,7 @@
       fmtY = function (v) { return fPct(v, Math.abs(v) < 0.1 ? 1 : 0); }; fmtTip = function (v) { return fPct(v); };
     } else {
       var dec = view[view.length - 1].v < 10 ? 2 : 0;
-      series = [{ k: "v", label: "Precio", color: "var(--line-port)", width: 2 }];
+      series = [{ k: "v", label: "Precio ese día", color: "var(--line-port)", width: 2 }];
       fmtY = function (v) { return nf(v, dec); }; fmtTip = function (v) { return fUSD(v, { dec: Math.abs(v) < 10 ? 4 : 2 }); };
     }
     var last = data[data.length - 1], lg = '<div class="legend"><span><i style="background:var(--line-port)"></i>' + (pct ? esc(o.sym) + " · <b>" + fPct(last.v) + "</b>" : "Precio por " + o.unit + " · <b>" + fUSD(view[view.length - 1].v, { dec: Math.abs(view[view.length - 1].v) < 10 ? 4 : 2 }) + "</b>") + "</span>" +
@@ -2356,43 +2371,112 @@
     var csv = "﻿" + rows.map(function (r) { return r.join(";"); }).join("\r\n");
     S.caps.downloads.save({ filename: "cartera-jm-operaciones-" + today() + ".csv", data: csv }).then(function () { toast("CSV descargado"); }).catch(function (e) { if (e && e.code === "declined") return; toast("No se pudo descargar: " + (e && e.message || e), true); });
   }
+  // Restaurar: el archivo (respaldo de Drive o descargado, también el formato viejo) contra lo que hay hoy en la base,
+  // colección por colección. Se agregan solo los registros que faltan (por id); nada se pisa.
   function readRestore(file) {
     var fr = new FileReader();
     fr.onload = function () {
-      try {
-        var d = JSON.parse(String(fr.result));
-        if (!d || d.app !== "Cartera JM") throw new Error("No es un respaldo de Cartera JM.");
-        S.restore = d; render();
-      } catch (e) { toast("No se pudo leer el respaldo: " + e.message, true); }
+      var parsed;
+      try { parsed = Backup.parse(String(fr.result)); } catch (e) { toast("No se pudo leer el respaldo: " + e.message, true); return; }
+      S.restore = { file: file.name, parsed: parsed, plan: null }; render();
+      store.db.dump(Backup.COLLECTIONS).then(function (now) { if (S.restore && S.restore.parsed === parsed) { S.restore.plan = Backup.plan(parsed, now); render(); } })
+        .catch(function (e) { S.restore = null; toast("No se pudo leer la base para comparar: " + errMsg(e), true); render(); });
     };
     fr.readAsText(file);
   }
   function doRestore() {
-    var d = S.restore; if (!d) return;
-    var st = store.state, p = Promise.resolve(), n = 0;
-    var existing = {}; st.ops.forEach(function (o) { existing[o.id] = 1; });
-    Object.keys(d.assets || {}).forEach(function (id) { if (!st.assets[id]) p = p.then(function () { n++; return store.saveAsset(d.assets[id]); }); });
-    (d.ops || []).forEach(function (o) { if (o.id && !existing[o.id]) p = p.then(function () { n++; var c = JSON.parse(JSON.stringify(o)); delete c.id; return store.db.doc("ops/" + o.id).set(c); }); });
-    // En la versión web los precios y el dólar vienen del repositorio: del respaldo solo se traen las cargas manuales
-    // Excepción: el respaldo de migración desde el artefacto trae toda la historia (precios y dólar con los que se concilió), que queda guardada y tiene prioridad sobre el repositorio
-    var isMan = function (e) { return e && (d.migration === true || e.src === "manual"); };
-    Object.keys(d.prices || {}).forEach(function (id) {
-      var ser = {}; Object.keys(d.prices[id] || {}).forEach(function (dt) { if (isMan(d.prices[id][dt])) ser[dt] = d.prices[id][dt]; });
-      if (Object.keys(ser).length) p = p.then(function () { return store._merge("prices/" + id, { series: ser }); });
+    var R = S.restore; if (!R || !R.plan) return;
+    var p = Promise.resolve(), n = 0;
+    R.plan.rows.forEach(function (row) {
+      row.missing.forEach(function (id) {
+        p = p.then(function () { var x = JSON.parse(JSON.stringify(R.parsed.collections[row.coll][id])); if (x && typeof x === "object") delete x.id; n++; return store.db.doc(row.coll + "/" + id).set(x); });
+      });
     });
-    var years = {}; Object.keys(d.fx || {}).forEach(function (dt) { if (isMan(d.fx[dt])) (years[dt.slice(0, 4)] = years[dt.slice(0, 4)] || {})[dt] = d.fx[dt]; });
-    Object.keys(years).forEach(function (y) { p = p.then(function () { return store._merge("fx/y" + y, { series: years[y] }); }); });
-    // Ajustes (techos del IPS, brokers, tickers recordados, importaciones, conciliaciones): solo si esta base todavía no tiene
-    if (d.settings && !(st.settings && (st.settings.symbolMap || st.settings.importLog || st.settings.ips))) {
-      var sx = JSON.parse(JSON.stringify(d.settings)); ["autoUpdate", "lastBackupAt"].forEach(function (k) { delete sx[k]; });
-      p = p.then(function () { n++; return store.saveSettings(sx); });
-    }
-    var haveRep = {}; (st.reports || []).forEach(function (r) { haveRep[r.id] = 1; });
-    Object.keys(d.reports || {}).forEach(function (id) { if (!haveRep[id]) p = p.then(function () { n++; var x = JSON.parse(JSON.stringify(d.reports[id])); delete x.id; return store.db.doc("reports/" + id).set(x); }); });
-    ["theses", "reviews", "summaries"].forEach(function (c) { Object.keys(d[c] || {}).forEach(function (id) { if (!(st[c] || {})[id]) p = p.then(function () { n++; var x = JSON.parse(JSON.stringify(d[c][id])); delete x.id; return store.db.doc(c + "/" + id).set(x); }); }); });
     S.restoring = true; render();
-    p.then(function () { S.restoring = false; S.restore = null; toast("Respaldo restaurado: " + n + " elementos agregados (activos, operaciones, tesis, informes y ajustes)"); render(); })
-      .catch(function (e) { S.restoring = false; toast("Se cortó la restauración: " + errMsg(e), true); render(); });
+    p.then(function () { S.restoring = false; S.restore = null; toast("Respaldo restaurado: " + n + " registro" + (n === 1 ? "" : "s") + " agregado" + (n === 1 ? "" : "s")); render(); })
+      .catch(function (e) { S.restoring = false; toast("Se cortó la restauración después de " + n + " registros: " + errMsg(e) + ". Podés volver a restaurar: lo ya agregado no se repite.", true); render(); });
+  }
+  function restoreHtml() {
+    var R = S.restore;
+    if (!R) return '<input type="file" id="restore-file" accept=".json,application/json" aria-label="Archivo de respaldo">';
+    var when = R.parsed.exportedAt ? fDate(R.parsed.exportedAt.slice(0, 10)) + " " + R.parsed.exportedAt.slice(11, 16) + " UTC" : "sin fecha";
+    var h = '<p style="margin:0 0 8px;font-size:14px"><b>' + esc(R.file) + "</b> · respaldo del " + esc(when) + (R.parsed.legacy ? " · formato anterior (de precios y dólar se toman solo las cargas manuales)" : "") + "</p>";
+    if (!R.plan) return h + '<p class="dim"><span class="spin"></span> Comparando con tu base…</p>';
+    h += '<div class="tw" tabindex="0"><table class="rtable"><thead><tr><th scope="col" class="l">Colección</th><th scope="col">En el archivo</th><th scope="col">Hoy en la base</th><th scope="col">Faltan (se agregan)</th></tr></thead><tbody>' +
+      R.plan.rows.map(function (r) { return '<tr><td class="l">' + esc(r.label) + '</td><td class="num">' + r.file + '</td><td class="num">' + r.now + '</td><td class="num' + (r.missing.length ? " up" : "") + '">' + r.missing.length + "</td></tr>"; }).join("") + "</tbody></table></div>";
+    h += '<p class="dim" style="font-size:13px;margin:8px 0">Se agregan solo los registros que faltan; lo que ya está en la base no se toca. Los ajustes solo se traen si la base no tiene ninguno.</p>';
+    return h + '<div style="display:flex;gap:8px;flex-wrap:wrap">' + (R.plan.total ? '<button type="button" class="btn" data-act="restore-go"' + (S.restoring ? " disabled" : "") + ">" + (S.restoring ? "Restaurando…" : "Agregar " + R.plan.total + " registro" + (R.plan.total === 1 ? "" : "s")) + "</button>" : '<span class="dim">No falta nada: tu base ya tiene todo lo del archivo.</span>') + '<button type="button" class="btn sec" data-act="restore-cancel">' + (R.plan.total ? "Cancelar" : "Cerrar") + "</button></div>";
+  }
+
+  /* ================= Respaldo en Google Drive ================= */
+  function bkWeb() { var w = window.CarteraWeb; return w && w.driveToken ? w : null; }
+  function bkStatus() { return Backup.status(store.state.backup || {}, new Date()); }
+  function bkAgo(days) { return days == null ? "nunca" : days === 0 ? "hoy" : days === 1 ? "hace 1 día" : "hace " + days + " días"; }
+  function bkSize(n) { return !(n > 0) ? "" : n < 1024 * 1024 ? fNum(n / 1024, 0) + " KB" : fNum(n / 1048576, 1) + " MB"; }
+  function bkErrHtml(e) {
+    if (!e) return "";
+    var link = "";
+    if (e.code === "api_disabled") {
+      var proj = (window.CARTERA_CONFIG && window.CARTERA_CONFIG.firebase && window.CARTERA_CONFIG.firebase.projectId) || "";
+      var url = e.link || "https://console.cloud.google.com/apis/library/drive.googleapis.com" + (proj ? "?project=" + encodeURIComponent(proj) : "");
+      link = ' <a href="' + esc(url) + '" target="_blank" rel="noopener">Activar la API de Google Drive</a> y después volvé a tocar Respaldar.';
+    }
+    return '<p class="bk-err" role="alert">' + esc(e.message || String(e)) + link + "</p>";
+  }
+  // Cartel arriba: pasaron `freq` días o más desde el último respaldo (o nunca hubo). Solo con datos cargados.
+  function bkBanner() {
+    if (!bkWeb() || S.bkDismissed || !store.isReady() || !store.state.ops.length) return "";
+    var stt = bkStatus(), busy = S.bk && S.bk.busy;
+    if (!stt.due && !busy && !(S.bk && S.bk.error && S.bk.from === "banner")) return "";
+    return '<div class="alert warn bk-banner" role="status"><span class="bk-ico" aria-hidden="true">🛟</span><div><b>' + (stt.days == null ? "Sin respaldo en Drive" : "Respaldo " + bkAgo(stt.days)) + "</b>" +
+      (busy ? '<p><span class="spin"></span> ' + esc(S.bk.busy) + "</p>" : S.bk && S.bk.error ? bkErrHtml(S.bk.error) : "<p>Guardá una copia de tus datos en tu Google Drive.</p>") + "</div>" +
+      '<button type="button" class="btn small" data-act="bk-run" data-v="banner"' + (busy ? " disabled" : "") + ">Respaldar</button>" +
+      '<button type="button" class="icon-btn" data-act="bk-dismiss" aria-label="Posponer el aviso hasta la próxima vez que abras la app">' + ICON.close + "</button></div>";
+  }
+  function bkRun(from) {
+    var web = bkWeb();
+    if (!web || (S.bk && S.bk.busy)) return;
+    var cfg = store.state.backup || {}, stt = bkStatus(), tok = null;
+    S.bk = { busy: "Pidiendo permiso a Google…", from: from || "ajustes" }; render();
+    web.driveToken().then(function (t) {
+      tok = t; S.bk.busy = "Armando el respaldo…"; render();
+      return store.db.dump(Backup.COLLECTIONS);
+    }).then(function (dump) {
+      var data = Backup.build(dump), content = JSON.stringify(data);
+      S.bk.busy = "Subiendo a Google Drive (" + bkSize(content.length) + ")…"; render();
+      return Backup.toDrive(web.driveFetch, tok, { content: content, fileName: Backup.fileName(new Date()), folderName: Backup.folderName(), folderId: cfg.carpetaId, keep: stt.keep, prefix: "cartera-jm_respaldo_" });
+    }).then(function (res) {
+      return store.saveBackupCfg({ ultimo: new Date().toISOString(), archivo: res.name, archivoId: (res.file && res.file.id) || null, tam: res.size, carpetaId: res.folderId }).then(function () { return res; });
+    }).then(function (res) {
+      S.bk = null;
+      toast("Respaldo guardado en Drive: " + res.name + (res.trashed ? " · " + res.trashed + " copia" + (res.trashed === 1 ? "" : "s") + " vieja" + (res.trashed === 1 ? "" : "s") + " a la papelera" : "") + (res.pruneError ? " (no se pudieron limpiar las copias viejas: " + res.pruneError.message + ")" : ""));
+      render();
+    }).catch(function (e) {
+      if (e && e.code === "expired" && web.driveForget) web.driveForget();
+      S.bk = { error: e, from: from || "ajustes" }; render();
+    });
+  }
+  function bkMaybeResume() {
+    var web = bkWeb();
+    if (!web || !store.isReady()) return;
+    if (web.driveResumeError) { S.bk = { error: web.driveResumeError, from: "banner" }; web.driveResumeError = null; setTimeout(render, 0); return; }
+    if (web.driveResume) { web.driveResume = false; setTimeout(function () { bkRun("banner"); }, 0); }
+  }
+  if (typeof window !== "undefined") window.addEventListener("cartera-drive-resume", function () { if (store && store.isReady && store.isReady()) render(); });
+  function bkPanel() {
+    var web = bkWeb(), cfg = store.state.backup || {}, stt = bkStatus(), busy = S.bk && S.bk.busy;
+    var h = '<section class="panel bk-panel"><h2 style="margin:0 0 6px;font-size:17px;color:var(--ink)">Respaldo en Google Drive</h2>';
+    if (!web) return h + '<p class="dim" style="margin:0">Disponible en la versión web de la app.</p></section>';
+    h += '<p class="dim" style="margin:0 0 10px;font-size:13.5px">Guarda todo lo que tenés en la base (operaciones, activos, ajustes, precios cargados a mano, informes y tesis) en la carpeta "' + esc(Backup.folderName()) + '" de tu Drive. La app solo puede ver los archivos que ella misma crea.</p>';
+    h += '<p style="margin:0 0 4px;font-size:15px"><b class="' + (cfg.ultimo ? (stt.due ? "warn" : "up") : "warn") + '">' + (cfg.ultimo ? "Último: " + bkAgo(stt.days) : "Todavía no hay respaldos en Drive") + "</b></p>";
+    if (cfg.ultimo) h += '<p class="dim" style="margin:0 0 10px;font-size:13px">' + esc(cfg.archivo || "") + " · " + fDate(cfg.ultimo.slice(0, 10)) + " " + new Date(cfg.ultimo).toTimeString().slice(0, 5) + (cfg.tam ? " · " + bkSize(cfg.tam) : "") + "</p>";
+    if (busy && S.bk.from !== "banner") h += '<p class="dim"><span class="spin"></span> ' + esc(S.bk.busy) + "</p>";
+    if (S.bk && S.bk.error && S.bk.from !== "banner") h += bkErrHtml(S.bk.error);
+    h += '<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:8px 0 12px"><button type="button" class="btn" data-act="bk-run"' + (busy ? " disabled" : "") + ">Respaldar ahora en Drive</button>" +
+      (cfg.carpetaId ? '<a href="https://drive.google.com/drive/folders/' + esc(cfg.carpetaId) + '" target="_blank" rel="noopener">Abrir carpeta</a>' : "") + "</div>";
+    h += '<div class="bk-cfg"><div class="field"><label for="bk-freq">Avisar cada (días)</label><input type="number" id="bk-freq" min="0" max="90" step="1" value="' + stt.freq + '"><small class="dim">0 = sin aviso</small></div>' +
+      '<div class="field"><label for="bk-keep">Copias a conservar</label><input type="number" id="bk-keep" min="1" max="100" step="1" value="' + stt.keep + '"><small class="dim">Las más viejas van a la papelera de Drive</small></div></div>';
+    return h + "</section>";
   }
 
   /* ================= IA: base común ================= */
@@ -3736,6 +3820,8 @@
       case "export-xlsx": exportExcel(); return;
       case "export-csv": exportCsv(); return;
       case "restore-go": doRestore(); return;
+      case "bk-run": bkRun(v || "ajustes"); return;
+      case "bk-dismiss": S.bkDismissed = true; if (S.bk && !S.bk.busy) S.bk = null; render(); return;
       case "restore-cancel": S.restore = null; render(); return;
       case "open-asset-ops": S.ui.ops = { q: "", type: "", broker: "", asset: id, tab: "ops" }; setView("operaciones"); return;
       case "sort": { var k = t.getAttribute("data-k"); if (S.ui.sort.key === k) S.ui.sort.dir *= -1; else { S.ui.sort.key = k; S.ui.sort.dir = k === "assetId" ? 1 : -1; } render(); return; }
@@ -3852,6 +3938,11 @@
     else if (t.hasAttribute("data-rec-usd")) { var rb = t.getAttribute("data-rec-usd"); S.rec = S.rec || {}; S.rec[rb] = S.rec[rb] || {}; var nv = parseNum(t.value); S.rec[rb].usd = isNum(nv) ? nv : null; S.rec[rb].usdTyped = isNum(nv); render(); }
     else if (S.imp && t.hasAttribute("data-fix")) { S.imp.fixOff = S.imp.fixOff || {}; S.imp.fixOff[t.getAttribute("data-fix")] = !t.checked; render(); }
     else if (t.id === "restore-file" && t.files && t.files[0]) readRestore(t.files[0]);
+    else if (t.id === "bk-freq" || t.id === "bk-keep") {
+      var bn = parseInt(t.value, 10), bkey = t.id === "bk-freq" ? "freq" : "keep";
+      if (!isNaN(bn) && bn >= (bkey === "keep" ? 1 : 0)) { var bp = {}; bp[bkey] = bn; store.saveBackupCfg(bp).then(function () { toast(bkey === "freq" ? (bn ? "Aviso cada " + bn + " días" : "Aviso de respaldo desactivado") : "Se conservan las últimas " + bn + " copias"); }).catch(function (e) { toast("No se pudo guardar: " + errMsg(e), true); }); }
+      else { toast(bkey === "freq" ? "Poné un número de días (0 = sin aviso)" : "Poné al menos 1 copia", true); render(); }
+    }
     else if (S.imp && t.id === "ai-file" && t.files && t.files.length) { aiAddFiles(t.files); }
     else if (S.imp && t.id === "ai-kind") { S.imp.aiKind = t.value; render(); }
     else if (S.imp && t.id === "ai-date") { S.imp.aiDate = t.value; }
@@ -4028,7 +4119,7 @@
     h += '<p style="margin:0 0 12px">Entraste como <b>' + esc(u.email || "—") + '</b>. <button type="button" class="btn ghost small" data-act="web-signout">Salir</button></p>';
     h += '<h3 style="font-size:15px;margin:14px 0 6px">Clave de Anthropic</h3>';
     if (hint) h += '<p style="margin:0 0 8px">Cargada en este navegador: <code>' + esc(hint) + '</code> <button type="button" class="btn sec small" data-act="web-key-del">Borrar de este navegador</button></p>';
-    else h += '<form class="row3" data-form="web-key" style="align-items:end"><div class="field"><label for="web-key">Clave (empieza con sk-ant-)</label><input type="password" id="web-key" autocomplete="off" spellcheck="false" placeholder="sk-ant-…"></div><div class="field" style="justify-items:start"><span class="lbl-spacer" aria-hidden="true">&nbsp;</span><button type="submit" class="btn">Guardar en este navegador</button></div></form>';
+    else h += '<form class="row3 keyform" data-form="web-key" style="align-items:end"><div class="field"><label for="web-key">Clave (empieza con sk-ant-)</label><input type="password" id="web-key" autocomplete="off" spellcheck="false" placeholder="sk-ant-…"></div><div class="field" style="justify-items:start"><span class="lbl-spacer" aria-hidden="true">&nbsp;</span><button type="submit" class="btn">Guardar en este navegador</button></div></form>';
     h += '<p class="note">La clave se usa solo para la IA dentro de la página (asistente, leer capturas o PDF, resumen del período, seguimiento de tesis y leer la tenencia al conciliar) y se cobra por uso en tu cuenta de Anthropic. Queda guardada <b>solo en este navegador</b>: no va al repositorio ni a Firebase, así que en cada dispositivo la cargás una vez. Para que sea seguro: usá una clave creada solo para esta app, ponele un <b>límite de gasto mensual</b> en console.anthropic.com y borrala (o revocala) si perdés el dispositivo. Los informes y las tesis no la usan: los hace el Analista con tu plan de Claude.</p>';
     h += usagePanel();
     h += '<h3 style="font-size:15px;margin:14px 0 6px">Precios</h3><p class="dim" style="margin:0;font-size:13.5px">Se leen del repositorio público jmn1235/cartera-datos (BYMA por data912, EE.UU. y benchmarks por Yahoo Finance, dólar por argentinadatos), que se actualiza solo a las 12:10, 15:10 y 18:10 de los días hábiles. Última corrida: ' + esc(mktWhen() || "—") + "</p>";
