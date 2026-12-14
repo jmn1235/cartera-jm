@@ -635,3 +635,23 @@ td.num small{display:block;font-size:11.5px}
 .tc-tip .tc-op{display:block;margin-top:6px;padding-top:6px;border-top:1px solid var(--rule);font-size:12.5px;line-height:1.35;white-space:normal;max-width:260px}
 .tc-tip .tc-op b{color:var(--up)}.tc-tip .tc-op.dn b{color:var(--dn)}
 @media (max-width:700px){.keyform{grid-template-columns:1fr!important}.keyform .lbl-spacer{display:none}.keyform .btn{white-space:normal}}
+
+/* Etapa 17: niveles de precio de las tesis y alertas */
+.talert{margin-top:16px;border-left:4px solid var(--warn)}
+.tal-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.tal{all:unset;box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;gap:8px;width:100%;padding:8px 10px;border-radius:10px;cursor:pointer;background:var(--sunk)}
+.tal:hover,.tal:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.tal .tk{font-weight:700;min-width:64px}
+.tal-d{font-size:13.5px;flex:1 1 260px}
+.lvgrid{display:grid;gap:6px}
+.lvrow{display:grid;grid-template-columns:120px 150px 140px 1fr;gap:6px;align-items:center}
+.lvrow .lvk{font-size:13.5px;font-weight:600;padding-left:4px}
+.lvrow input,.lvrow select{width:100%;min-width:0}
+.lvchips{display:flex;flex-wrap:wrap;gap:6px}
+.lvchip{font-size:12.5px;padding:2px 8px;border-radius:999px;border:1px solid var(--rule)}
+.lvchip.warn{border-color:var(--warn);font-weight:600}
+.lvchip.ok{border-color:var(--up);font-weight:600}
+.lvtable td,.lvtable th{white-space:nowrap}
+.lvtable td.l.dim{white-space:normal;min-width:140px}
+@media (max-width:640px){.lvrow{grid-template-columns:1fr 1fr}.lvrow .lvk,.lvrow select{grid-column:1/-1}}
+.more-sheet .badge{margin-left:auto;font:600 11.5px var(--f-body);background:var(--dn);color:#fff;border-radius:9px;padding:1px 7px}

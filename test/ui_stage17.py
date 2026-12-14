@@ -1,0 +1,110 @@
+"""Etapa 17: Tesis de activos (antes Diario) con niveles de compra y venta, alertas en Inicio y en el menú,
+clasificación compartida con el IPS y sin Eje 2. Datos inventados sobre el paquete de precios real. Capturas en test/shots17/."""
+import json, sys, pathlib
+from playwright.sync_api import sync_playwright
+R = pathlib.Path(__file__).resolve().parent.parent
+URL = (R / "dist" / "test.html").as_uri()
+BUNDLE = sys.argv[1] if len(sys.argv) > 1 else "/home/claude/cartera-datos/data/bundle.json"
+SHOTS = R / "test" / "shots17"; SHOTS.mkdir(exist_ok=True)
+B = json.load(open(BUNDLE)); mep = B["fx"]["mep"]
+def last(ser): k = sorted(ser)[-1]; v = ser[k]; return v["p"] if isinstance(v, dict) else v
+def near(ser, d): ks = sorted(k for k in ser if k <= d); v = ser[ks[-1]]; return v["p"] if isinstance(v, dict) else v
+brk = last(B["px"]["BRK-B"]); nvda = last(B["px"]["NVDA"])
+seed = {
+    "settings/main": {"brokers": ["IOL", "Balanz"]},
+    "config/backup": {"ultimo": "2099-01-01T00:00:00Z"},
+    "assets/BRKB": {"ticker": "BRKB", "name": "CEDEAR Berkshire Hathaway Inc.", "type": "cedear", "priceCurrency": "ARS", "underlying": "BRK.B", "lynch": "Estables", "block": "Acciones-Desarrolladas"},
+    "assets/NVDA": {"ticker": "NVDA", "name": "CEDEAR NVIDIA", "type": "cedear", "priceCurrency": "ARS", "lynch": "Alto crecimiento", "block": "Acciones-Desarrolladas"},
+    "assets/GGAL": {"ticker": "GGAL", "name": "Grupo Galicia", "type": "accion_ar", "priceCurrency": "ARS", "lynch": "Cíclicas", "block": "Acciones-EM", "geo": "Argentina"},
+    "assets/GLD": {"ticker": "GLD", "name": "CEDEAR SPDR Gold", "type": "cedear_etf", "priceCurrency": "ARS", "block": "Oro / activos reales"},
+    # BRKB: venta a 5 % arriba del precio (alerta "cerca"); NVDA: compra por encima del precio (en zona); GGAL sin tesis
+    "theses/tesis-brkb-1": {"assetId": "BRKB", "status": "vigente", "date": "2026-09-01", "summary": "Holding con el balance más sólido de la cartera; el riesgo es la sucesión.", "why": "Barato contra su historia.", "horizon": "1 año",
+                            "reaffirm": ["Recompras bajo Abel"], "invalidate": ["Mala asignación de capital bajo Abel"], "levels": {"buy": [{"p": round(brk * 0.8, 2), "horizon": "1 año"}], "sell": [{"p": round(brk * 1.05, 2), "kind": "venta", "horizon": "1 año"}]},
+                            "scores": {"buffett": {"s": 5}, "graham": {"s": 3}, "lynch": {"s": 4}}, "synthesis": "Prueba.", "eje2": "convicción", "lynch": "Estables"},
+    "theses/tesis-nvda-1": {"assetId": "NVDA", "status": "borrador", "date": "2026-09-01", "summary": "Infraestructura de IA.", "levels": {"buy": [{"p": round(nvda * 1.02, 2)}], "sell": [{"p": round(nvda * 1.6, 2)}]}},
+}
+for i, (d, a, q) in enumerate([("2026-04-20", "BRKB", 25), ("2026-10-05", "NVDA", 20), ("2026-03-02", "GGAL", 100), ("2026-05-02", "GLD", 10)]):
+    seed["ops/o%d" % i] = {"seq": i + 1, "date": d, "type": "buy", "assetId": a, "broker": "IOL", "qty": q, "price": near(B["hist"][a], d), "currency": "ARS", "source": "manual", "fxMep": near(mep, d), "fees": 0}
+
+ok = True
+def check(c, msg):
+    global ok
+    print(("OK  " if c else "MAL ") + msg); ok = ok and c
+def wait_txt(pg, t, ms=15000): pg.wait_for_function("t => document.body.innerText.includes(t)", arg=t, timeout=ms)
+with sync_playwright() as p:
+    b = p.chromium.launch()
+    for name, vp, dark in [("escritorio", {"width": 1360, "height": 1000}, False), ("celular", {"width": 390, "height": 844}, True)]:
+        ctx = b.new_context(viewport=vp, locale="es-AR", is_mobile=name == "celular", has_touch=name == "celular", color_scheme="dark" if dark else "light")
+        ctx.add_init_script("window.__seed=" + json.dumps(seed) + ";window.__bundle=" + json.dumps(B) + ";")
+        pg = ctx.new_page(); errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
+        pg.goto(URL + "#inicio"); pg.wait_for_selector(".talert", timeout=30000)
+        txt = pg.inner_text(".talert")
+        check("BRKB" in txt and "Cerca de tu nivel de venta" in txt and "tiene que subir" in txt, f"{name}: Inicio avisa que BRKB está cerca de su nivel de venta")
+        check("NVDA" in txt and "En tu zona de compra" in txt and "tesis en borrador" in txt, f"{name}: Inicio avisa que NVDA está en zona de compra (borrador)")
+        check("no una recomendación" in txt, f"{name}: la alerta aclara que no es una recomendación")
+        pg.screenshot(path=str(SHOTS / f"inicio-{name}.png"), full_page=False)
+        if name == "escritorio":
+            bd = pg.locator('[data-badge="diario"]')
+            check(bd.is_visible() and bd.inner_text() == "2", f"{name}: el menú «Tesis de activos» muestra 2 alertas")
+            check("Tesis de activos" in pg.inner_text("nav") and "Diario" not in pg.inner_text("nav"), f"{name}: el menú dice «Tesis de activos»")
+        # detalle de la tesis
+        pg.click('.talert .tal >> nth=0' if False else '.talert .tal:has-text("BRKB")')
+        wait_txt(pg, "Niveles de precio")
+        main = pg.inner_text("main")
+        check("Holding con el balance" in main and "Plazo estimado: 1 año" in main and "Recompras bajo Abel" in main and "Mala asignación" in main, f"{name}: el detalle muestra tesis, plazo, qué la reafirma y qué la invalida")
+        check("Categoría Lynch: Estables" in main and "Acciones-Desarrolladas" in main and "IPS" in main, f"{name}: la clasificación sale del activo (la misma del IPS)")
+        check("Eje 2" not in main and "tratamiento" not in main.lower() and "convicción" not in main.lower(), f"{name}: no aparece el Eje 2")
+        check("BRK-B" in main and "Precio actual" in main, f"{name}: los niveles se comparan con el precio de origen (BRK-B)")
+        pg.screenshot(path=str(SHOTS / f"detalle-{name}.png"), full_page=True)
+        ov = pg.evaluate("document.documentElement.scrollWidth - window.innerWidth"); check(ov <= 1, f"{name}: detalle sin desborde ({ov}px)")
+        if name == "escritorio":
+            # nueva tesis de GGAL: clasificación compartida, niveles y validaciones
+            pg.click('[data-act="thesis-back"]'); pg.wait_for_selector('[data-act="thesis-new"]'); pg.click('[data-act="thesis-new"]')
+            pg.wait_for_selector("#th-assetId"); pg.select_option("#th-assetId", "GGAL"); pg.wait_for_timeout(200)
+            check(pg.input_value("#th-alynch") == "Cíclicas" and pg.input_value("#th-ablock") == "Acciones-EM", "al elegir el activo trae su categoría y bloque")
+            check("dólar MEP" in pg.inner_text("#thesis-form") and "Precio actual" in pg.inner_text("#thesis-form"), "los niveles indican la unidad (pesos ÷ MEP) y el precio actual")
+            pg.select_option("#th-alynch", "Recuperables"); pg.select_option("#th-status", "vigente")
+            pg.fill("#th-summary", "Banco argentino líder; la tesis es la normalización del crédito.")
+            pg.fill("#th-lb-p-0", "3,5"); pg.fill("#th-ls-p-0", "3,2")
+            pg.click("#thesis-form button[type=submit]"); pg.wait_for_timeout(300)
+            check("por debajo de los de venta" in pg.inner_text("#thesis-form"), "rechaza un nivel de compra por encima del de venta")
+            check("tres scores" in pg.inner_text("#thesis-form"), "una tesis vigente de empresa pide los tres scores")
+            pg.fill("#th-lb-p-0", "2,4"); pg.fill("#th-ls-p-0", "4,5"); pg.select_option("#th-ls-k-0", "parcial"); pg.fill("#th-ls-h-0", "2 años"); pg.fill("#th-ls-p-1", "6"); pg.select_option("#th-status", "borrador")
+            pg.fill("#th-reaffirm", "Crece la cartera de préstamos\nBaja la mora"); pg.fill("#th-invalidate", "Corte del dividendo"); pg.fill("#th-horizon", "2 años")
+            pg.click("#thesis-form button[type=submit]"); wait_txt(pg, "Tesis guardada")
+            th = [v for k, v in pg.evaluate("window.__db").items() if k.startswith("theses/") and v.get("assetId") == "GGAL"]
+            g = th[0] if th else {}
+            check(g.get("levels") == {"buy": [{"p": 2.4, "horizon": "", "note": ""}], "sell": [{"p": 4.5, "kind": "parcial", "horizon": "2 años", "note": ""}, {"p": 6, "kind": "venta", "horizon": "", "note": ""}]}, f"guarda los niveles en número ({g.get('levels')})")
+            check(g.get("reaffirm") == ["Crece la cartera de préstamos", "Baja la mora"] and g.get("invalidate") == ["Corte del dividendo"] and g.get("horizon") == "2 años", "guarda qué la reafirma, qué la invalida y el plazo")
+            check("eje2" not in g and "_lynch" not in g and "_block" not in g, "la tesis no guarda Eje 2 ni campos temporales")
+            check(pg.evaluate("window.__db['assets/GGAL'].lynch") == "Recuperables", "cambiar la categoría en la tesis cambia el activo (lo que usa el IPS)")
+            # ETF: vigente sin scores
+            pg.click('[data-act="thesis-back"]'); pg.wait_for_selector('[data-act="thesis-new"]'); pg.click('[data-act="thesis-new"]')
+            pg.wait_for_selector("#th-assetId"); pg.select_option("#th-assetId", "GLD"); pg.wait_for_timeout(200)
+            check(pg.input_value("#th-etf") == "1", "un CEDEAR ETF se propone como «ETF o fondo»")
+            pg.fill("#th-summary", "Cobertura en oro."); pg.fill("#th-lb-p-0", "200")
+            pg.click("#thesis-form button[type=submit]"); wait_txt(pg, "Tesis guardada")
+            gl = [v for k, v in pg.evaluate("window.__db").items() if k.startswith("theses/") and v.get("assetId") == "GLD"]
+            check(gl and gl[0].get("status") == "vigente" and gl[0].get("etf") is True, "un ETF queda vigente sin los scores de empresa")
+            pg.screenshot(path=str(SHOTS / "lista-escritorio.png"), full_page=True)
+            # margen en Ajustes: con 0 % solo cuentan los niveles alcanzados
+            pg.evaluate("location.hash='ajustes'"); pg.wait_for_selector("#tal-pct")
+            pg.fill("#tal-pct", "0"); pg.dispatch_event("#tal-pct", "change"); wait_txt(pg, "Margen de las alertas de tesis")
+            check(pg.evaluate("window.__db['settings/main'].thesisAlertPct") == 0, "el margen se guarda en los ajustes")
+            pg.evaluate("location.hash='inicio'"); pg.wait_for_selector(".hero")
+            t2 = pg.inner_text(".talert") if pg.locator(".talert").count() else ""
+            check("NVDA" in t2 and "BRKB" not in t2, "con margen 0 % queda solo el nivel ya alcanzado (NVDA)")
+            # ficha del activo
+            pg.evaluate("location.hash='activo-BRKB'"); wait_txt(pg, "Precio actual")
+            check("Venta" in pg.inner_text("main") and "tiene que subir" in pg.inner_text("main"), "la ficha muestra los niveles de la tesis y cuánto falta")
+        else:
+            pg.click('[data-act="thesis-back"]'); pg.wait_for_selector(".tlist")
+            pg.screenshot(path=str(SHOTS / "lista-celular.png"), full_page=True)
+            ov = pg.evaluate("document.documentElement.scrollWidth - window.innerWidth"); check(ov <= 1, f"{name}: lista sin desborde ({ov}px)")
+            pg.click('[data-act="thesis-new"]'); pg.wait_for_selector("#th-assetId"); pg.select_option("#th-assetId", "BRKB"); pg.wait_for_timeout(200)
+            pg.locator(".lvgrid").scroll_into_view_if_needed(); pg.screenshot(path=str(SHOTS / "form-celular.png"))
+            ovf = pg.evaluate("(() => { const d = document.querySelector('.drawer'); return d.scrollWidth - d.clientWidth; })()"); check(ovf <= 1, f"{name}: formulario sin desborde ({ovf}px)")
+        check(not errs, f"{name}: sin errores de JavaScript {errs[:2]}")
+        ctx.close()
+    b.close()
+print("TODO OK" if ok else "HAY FALLAS"); sys.exit(0 if ok else 1)

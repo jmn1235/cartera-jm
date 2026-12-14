@@ -19,13 +19,19 @@ def api(route):
     msgs = body.get("messages", [])
     cc = sum(1 for m in msgs if isinstance(m.get("content"), list) for b in m["content"] if b.get("cache_control")) + sum(1 for t in body.get("tools", []) if t.get("cache_control"))
     calls.append({"model": body.get("model"), "key": h.get("x-api-key"), "direct": h.get("anthropic-dangerous-direct-browser-access"), "n": len(msgs), "tools": [t["name"] for t in body.get("tools", [])], "cache": cc,
+                  "thinking": [b for m in msgs if m.get("role") == "assistant" and isinstance(m.get("content"), list) for b in m["content"] if b.get("type") == "thinking"],
                   "toolResult": any(isinstance(m.get("content"), list) and any(b.get("type") == "tool_result" for b in m["content"]) for m in msgs)})
     first = len(calls) == 1 and body.get("tools")
     if first:
         ev = [{"type": "message_start", "message": {"id": "m1", "role": "assistant", "content": [], "stop_reason": None, "usage": {"input_tokens": 1200, "cache_creation_input_tokens": 3000, "cache_read_input_tokens": 0, "output_tokens": 1}}},
-              {"type": "content_block_start", "index": 0, "content_block": {"type": "tool_use", "id": "tu1", "name": body["tools"][0]["name"], "input": {}}},
-              {"type": "content_block_delta", "index": 0, "delta": {"type": "input_json_delta", "partial_json": "{}"}},
+              {"type": "content_block_start", "index": 0, "content_block": {"type": "thinking", "thinking": "", "signature": ""}},
+              {"type": "content_block_delta", "index": 0, "delta": {"type": "thinking_delta", "thinking": "Miro el rendimiento "}},
+              {"type": "content_block_delta", "index": 0, "delta": {"type": "thinking_delta", "thinking": "con la herramienta."}},
+              {"type": "content_block_delta", "index": 0, "delta": {"type": "signature_delta", "signature": "FIRMA123"}},
               {"type": "content_block_stop", "index": 0},
+              {"type": "content_block_start", "index": 1, "content_block": {"type": "tool_use", "id": "tu1", "name": body["tools"][0]["name"], "input": {}}},
+              {"type": "content_block_delta", "index": 1, "delta": {"type": "input_json_delta", "partial_json": "{}"}},
+              {"type": "content_block_stop", "index": 1},
               {"type": "message_delta", "delta": {"stop_reason": "tool_use"}, "usage": {"output_tokens": 40}}, {"type": "message_stop"}]
     else:
         ev = [{"type": "message_start", "message": {"id": "m2", "role": "assistant", "content": [], "stop_reason": None, "usage": {"input_tokens": 300, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 3000, "output_tokens": 1}}},
@@ -57,6 +63,8 @@ with sync_playwright() as p:
     pg.fill("#chat-text", "¿Cuánto vale mi cartera?")
     pg.click("#chat-form button[type=submit]")
     pg.wait_for_function("document.querySelector('#chat-log') && document.querySelector('#chat-log').innerText.includes('Respuesta de prueba')", timeout=20000)
+    th = calls[1]["thinking"] if len(calls) > 1 else []
+    check(len(th) == 1 and th[0].get("thinking") == "Miro el rendimiento con la herramienta." and th[0].get("signature") == "FIRMA123", f"reenvía el razonamiento del modelo completo, con su firma ({th})")
     check(len(calls) >= 2 and calls[0]["tools"] and calls[1]["toolResult"], f"el asistente usa una herramienta del motor y vuelve con el resultado ({len(calls)} llamadas, {len(calls[0]['tools'])} herramientas)")
     check(all(c["cache"] >= 1 for c in calls) and all(c["cache"] <= 4 for c in calls), "caché de prompt: " + ", ".join(str(c["cache"]) for c in calls) + " marcas por llamada (máx. 4)")
     check(all(c["key"].startswith("sk-ant-api03-PRUEBA") and c["direct"] == "true" for c in calls), "manda la clave y el encabezado de acceso directo")

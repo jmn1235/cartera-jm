@@ -113,9 +113,9 @@
     diario: '<svg viewBox="0 0 24 24"><path d="M6 3h12v18H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M8 3v18M11 8h5M11 12h4"/></svg>',
     guia: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/></svg>'
   };
-  var NAV = [["inicio", "Inicio"], ["cartera", "Cartera"], ["evolucion", "Evolución"], ["informes", "Informes"], ["rentafija", "Renta fija"], ["diario", "Diario"], ["ips", "IPS"], ["asistente", "Asistente"], ["operaciones", "Operaciones"], ["impuestos", "Impuestos"]];
+  var NAV = [["inicio", "Inicio"], ["cartera", "Cartera"], ["evolucion", "Evolución"], ["informes", "Informes"], ["rentafija", "Renta fija"], ["diario", "Tesis de activos"], ["ips", "IPS"], ["asistente", "Asistente"], ["operaciones", "Operaciones"], ["impuestos", "Impuestos"]];
   var TABS = [["inicio", "Inicio"], ["cartera", "Cartera"], ["evolucion", "Evolución"], ["informes", "Informes"], ["mas", "Más"]];
-  var MORE = [["operaciones", "Operaciones"], ["rentafija", "Renta fija"], ["diario", "Diario"], ["ips", "IPS y simulador"], ["asistente", "Asistente"], ["impuestos", "Impuestos"], ["guia", "Guía de uso"], ["ajustes", "Ajustes y respaldo"]];
+  var MORE = [["operaciones", "Operaciones"], ["rentafija", "Renta fija"], ["diario", "Tesis de activos"], ["ips", "IPS y simulador"], ["asistente", "Asistente"], ["impuestos", "Impuestos"], ["guia", "Guía de uso"], ["ajustes", "Ajustes y respaldo"]];
   // Pantallas agrupadas: una entrada del menú con subpestañas
   var GROUPS = {
     cartera: [["resumen", "Resumen"], ["cartera", "Posiciones"], ["variaciones", "Variaciones de precio"], ["activos", "Activos"], ["precios", "Precios y dólar"]],
@@ -198,6 +198,7 @@
     var t = c.totals, mep = mepNow();
     var nErr = c.errors.length;
     var badge = $('[data-badge="operaciones"]'); if (badge) { badge.hidden = !nErr; badge.textContent = nErr; }
+    var tbadge = $('[data-badge="diario"]'); if (tbadge) { var nal = 0; try { nal = store.state.ops.length ? thesisAlertsNow().length : 0; } catch (x) { nal = 0; } tbadge.hidden = !nal; tbadge.textContent = nal; tbadge.setAttribute("aria-label", nal + " alertas de tesis"); }
     $("#side-sum").innerHTML = store.state.ops.length ?
       '<span class="l">Total cartera</span><span class="v">' + fUSD(t.totalUSD, { dec: 0 }) + '</span>' +
       '<span class="s ' + cls(t.unrealizedUSD) + '">' + fUSD(t.unrealizedUSD, { sign: true, dec: 0 }) + " no realizado (" + fPct(t.unrealizedPct) + ")</span>" : "";
@@ -254,6 +255,7 @@
     var h = ph("Inicio", c.fx ? "Valores en dólar MEP · MEP " + fNum(mep, 2) + " del " + fDate(c.fx.date) : "Cargá el dólar MEP para ver los valores en dólares.");
     h += '<section class="hero"><div><div class="l">Total cartera</div><div class="v">' + fUSD(t.totalUSD, { dec: 0 }) + "</div>" +
       '<div class="s">Invertido ' + fUSD(t.valueUSD, { dec: 0 }) + (trackCash() ? " · Efectivo " + fUSD(t.cashUSD, { dec: 0 }) : "") + (mep ? ' · <span class="dim">≈ ' + fARS(t.totalUSD * mep, { dec: 0 }) + "</span>" : "") + "</div></div></section>";
+    h += thesisAlertBlock();
     h += homeBlock();
     h += '<div class="ribbon" style="margin-top:18px">' +
       kpi("Resultado no realizado", fUSD(t.unrealizedUSD, { sign: true }), cls(t.unrealizedUSD), fPct(t.unrealizedPct) + " sobre el costo de lo que tenés", "teal") +
@@ -869,6 +871,7 @@
     h += schedPanel();
     h += migPanel();
     h += bkPanel();
+    h += '<section class="panel" style="margin-top:16px"><h2 style="margin:0 0 6px;font-size:17px;color:var(--ink)">Alertas de tesis</h2><p class="dim" style="margin:0 0 10px;font-size:13.5px">Inicio y el menú «Tesis de activos» avisan cuando el precio de un activo está a menos de este porcentaje de un nivel de compra o de venta de su tesis, y cuando ya lo pasó.</p><div class="field" style="max-width:240px"><label for="tal-pct">Margen del aviso (%)</label><input type="number" id="tal-pct" min="0" max="50" step="1" inputmode="numeric" value="' + fNum(alertMargin() * 100, 0) + '"></div></section>';
     h += '<div class="grid2" style="margin-top:16px"><section class="panel"><h2 style="margin:0 0 6px;font-size:17px;color:var(--ink)">Brokers</h2><p class="dim" style="margin:0 0 12px;font-size:13.5px">Aparecen como opciones al cargar operaciones.</p>' +
       '<div class="chips" style="margin-bottom:12px">' + brokers.map(function (b) { return '<span class="chip" style="cursor:default">' + esc(b) + ' <button type="button" class="icon-btn" style="width:22px;height:22px" data-act="rm-broker" data-v="' + esc(b) + '" aria-label="Quitar ' + esc(b) + '">' + ICON.close + "</button></span>"; }).join("") + "</div>" +
       '<form id="broker-form" style="display:flex;gap:8px" novalidate><input type="text" id="broker-new" placeholder="Nombre del broker" aria-label="Nuevo broker"><button type="submit" class="btn sec">Agregar</button></form></section>';
@@ -1086,7 +1089,7 @@
     ["rentafija", "Renta fija", "Bonos, ONs y letras: TIR al último precio, vencimiento, capital que queda sin amortizar y cobros de los próximos 12 meses. Pegá una vez el flujo de fondos de cada bono (desde el broker o bonistas) y la app avisa los cupones o amortizaciones que debieron cobrarse y no cargaste."],
     ["asistente", "Asistente", "Preguntale a Claude sobre tu cartera. Responde solo con números que calcula la app (tiene herramientas para buscar operaciones, rendimientos, renta fija, IPS, noticias y tesis), no recomienda comprar ni vender y no reemplaza a un asesor."],
     ["informes", "Informes", "Noticias y contexto macro con fuente y fecha, armados por la tarea Analista: catalizador de cada activo, lo más importante para tu cartera, macro de EE.UU. y Argentina, renta fija y agenda. Cada afirmación tiene su cita numerada. Tarda unos 5 a 10 minutos."],
-    ["diario", "Diario", "Tus tesis de inversión y las revisiones post-venta. Podés escribir una tesis o pedir un borrador al Analista: trae valuación Graham y DCF de owner earnings por separado, los tres scores (Buffett, Graham y Lynch, de 1 a 5, nunca promediados), el caso a favor y en contra y condiciones de revisión. Queda como borrador hasta que lo confirmás."],
+    ["diario", "Tesis de activos", "La tesis de cada activo (por qué lo compraste, la idea en 2 o 3 líneas, qué la reafirma, qué la invalida, el plazo y tus niveles de compra y de venta) y las revisiones post-venta. Inicio te avisa cuando el precio se acerca a un nivel. Podés escribir una tesis o pedir un borrador al Analista: trae valuación Graham y DCF de owner earnings por separado, los tres scores (Buffett, Graham y Lynch, de 1 a 5, nunca promediados), el caso a favor y en contra y condiciones de revisión. Queda como borrador hasta que lo confirmás."],
     ["ips", "IPS y simulador", "Los 13 techos de tu IPS (máximos independientes por categoría Lynch y bloque, más bonos, efectivo y oro) contra los pesos actuales, con el margen en dólares. El simulador prueba compras, ventas o caídas de precio sin tocar tu cartera y muestra cómo quedarían los techos."],
     ["impuestos", "Impuestos", "Ordena los datos del año para declarar: tenencias al 31/12, dividendos y rentas, ventas con su costo y gastos, exportables a Excel. No calcula impuestos. El dólar comprador del BNA al cierre lo cargás vos, y podés pedirle al Analista un resumen de las normas vigentes para revisar con tu contador."],
     ["operaciones", "Operaciones", "El libro de todo lo que cargaste: es la fuente de verdad de todos los cálculos. Se puede buscar, filtrar, editar y borrar (todo queda en el historial de cambios). Las marcadas “para revisar” tienen un aviso del control de calidad (precio lejos del cierre, dólar distinto al registrado, comisión alta o posible duplicado): si están bien, tocá “Está bien”."],
@@ -1379,7 +1382,7 @@
     var ov = $("#overlay");
     if (!S.more) { if ($(".more-sheet")) { ov.innerHTML = ""; } return; }
     ov.innerHTML = '<div class="scrim" data-act="close-more" style="align-items:flex-end"></div><div class="more-sheet" role="dialog" aria-label="Más secciones">' +
-      MORE.map(function (m) { return '<button type="button" data-nav="' + m[0] + '">' + (ICON[m[0]] || ICON.ajustes) + esc(m[1]) + "</button>"; }).join("") + "</div>";
+      MORE.map(function (m) { var nb = m[0] === "diario" && store.state.ops.length ? thesisAlertsNow().length : 0; return '<button type="button" data-nav="' + m[0] + '">' + (ICON[m[0]] || ICON.ajustes) + esc(m[1]) + (nb ? ' <span class="badge" aria-label="' + nb + ' alertas de tesis">' + nb + "</span>" : "") + "</button>"; }).join("") + "</div>";
   }
 
   /* ================= GRÁFICOS DE TIEMPO (comunes) =================
@@ -2678,13 +2681,13 @@
       { name: "ips", description: "Techos del IPS (máximos independientes por categoría Lynch y bloque, sobre la cartera total): peso actual, techo, margen en US$ y estado; activos sin clasificar o sin techo.",
         inputSchema: { type: "object", properties: {} },
         execute: function () { var r = ipsNow(); return { total_usd: r2(r.totalUSD), fuente: E.IPS_SOURCE, filas: r.rows.map(function (x) { return { categoria: x.label, peso_pct: r2(x.weight * 100, 1), techo_pct: r2(x.max * 100, 0), margen_usd: r2(x.roomUSD), estado: x.status, activos: x.assets.map(function (a) { return a.id; }) }; }), sin_clasificar: r.unclassified, sin_techo: r.noCeiling.map(function (x) { return x.id; }), sin_precio: r.unpriced }; } },
-      { name: "tesis", description: "Tesis del Diario: historia, qué tiene que ocurrir, qué la invalidaría, condiciones de revisión, los tres scores (Buffett, Graham, Lynch: nunca se promedian), estado y últimos seguimientos. Filtro opcional: activo.",
+      { name: "tesis", description: "Tesis de activos: la tesis en 2 o 3 líneas, por qué se compró, qué la reafirma, qué la invalida, plazo, niveles de compra y de venta que definió el inversor (con el precio actual y cuánto falta), categoría del IPS, los tres scores (Buffett, Graham, Lynch: nunca se promedian), estado y últimos seguimientos. Filtro opcional: activo. Los niveles son del inversor: describilos, no los conviertas en una orden.",
         inputSchema: { type: "object", properties: { activo: { type: "string" } } },
         execute: function (inp) {
           var id = inp && inp.activo ? String(inp.activo).toUpperCase() : "";
           var l = thesesOf(id || null).filter(function (t) { return id || t.status === "vigente" || t.status === "borrador"; }).slice(0, 12);
-          if (!l.length) return { error: id ? "No hay tesis de " + id + "." : "El Diario no tiene tesis vigentes." };
-          return { tesis: l.map(function (t) { var ch = E.viewChangeSince(st, t.assetId, t.date, today()); return { activo: t.assetId, estado: t.status, fecha: t.date, categoria_lynch: t.lynch || null, tratamiento: t.eje2 || null, historia: t.story, que_tiene_que_ocurrir: t.needs, que_la_invalidaria: t.risks, condiciones: t.review || [], scores: t.scores || {}, sintesis: t.synthesis || null, precio_desde_la_tesis_pct: ch ? r2(ch.pct * 100, 1) : null, ultimo_seguimiento: (t.checks || []).slice(-1)[0] || null }; }) };
+          if (!l.length) return { error: id ? "No hay tesis de " + id + "." : "No hay tesis vigentes." };
+          return { tesis: l.map(function (t) { var ch = E.viewChangeSince(st, t.assetId, t.date, today()); var aa = st.assets[t.assetId] || {}, lv = E.thesisLevels(st, t, { margin: alertMargin(), today: today() }); return { activo: t.assetId, estado: t.status, fecha: t.date, categoria_lynch: aa.lynch || null, bloque_ips: aa.block || null, tesis: t.summary || null, por_que_se_compro: t.why || null, que_la_reafirma: t.reaffirm || [], que_la_invalida: t.invalidate || [], plazo: t.horizon || null, precio_actual: lv.price ? { valor: r2(lv.price.p, 2), fecha: lv.price.date, unidad: lv.label } : null, niveles: lv.levels.map(function (l) { return { tipo: lvName(l), precio: l.p, plazo: l.horizon || null, nota: l.note || null, estado: l.state || "lejos", falta_pct: isNum(l.gap) ? r2(l.gap * 100, 1) : null }; }), historia: t.story, que_tiene_que_ocurrir: t.needs, que_la_invalidaria: t.risks, condiciones: t.review || [], scores: t.scores || {}, sintesis: t.synthesis || null, precio_desde_la_tesis_pct: ch ? r2(ch.pct * 100, 1) : null, ultimo_seguimiento: (t.checks || []).slice(-1)[0] || null }; }) };
         } },
       { name: "ficha_activo", description: "Detalle de un activo: tenencia por broker, PPP, resultados, últimos precios guardados y su flujo de fondos si es un bono.",
         inputSchema: { type: "object", properties: { activo: { type: "string" } }, required: ["activo"] },
@@ -2757,7 +2760,6 @@
 
   /* ================= ETAPA 5: ANALISTA (informes y tesis), DIARIO, RESUMEN DEL PERÍODO ================= */
   var EQUITY = ["cedear", "cedear_etf", "accion_ar", "accion_usa"];
-  var EJE2 = ["defensiva", "convicción", "situación especial"];
   var ST_LABEL = { borrador: ["warn", "Borrador"], vigente: ["ok", "Vigente"], cerrada: ["", "Cerrada"], reemplazada: ["", "Reemplazada"] };
   function analystReady() { var w = store.state.worker; return !!(S.caps.mcp && w && w.analystTriggerId); }
   function lastJobOf(type, pred) { return (store.state.jobs || []).filter(function (j) { return j.type === type && (!pred || pred(j)); })[0] || null; }
@@ -2777,7 +2779,7 @@
   }
   function starsHtml(sc, label) {
     var s = sc && isNum(+sc.s) && sc.s !== "" && sc.s != null ? Math.max(0, Math.min(5, Math.round(+sc.s))) : null;
-    return '<span class="stars" title="' + esc(label + (s ? ": " + s + " de 5" : ": sin calificar")) + '"><b>' + label + "</b>" + (s ? '<span class="on">' + "★".repeat(s) + '</span><span class="off">' + "★".repeat(5 - s) + "</span>" : '<span class="off">sin calificar</span>') + "</span>";
+    return '<span class="stars" title="' + esc(label + (s ? ": " + s + " de 5" : ": sin calificar")) + '"><b>' + label + "</b>" + (s ? '<span class="on">' + "★".repeat(s) + '</span><span class="off">' + "★".repeat(5 - s) + "</span>" : '<span class="dim" style="font-size:12px">sin calificar</span>') + "</span>";
   }
   function scoresHtml(t) { var sc = t.scores || {}; return '<span class="scores">' + starsHtml(sc.buffett, "Buffett") + starsHtml(sc.graham, "Graham") + starsHtml(sc.lynch, "Lynch") + "</span>"; }
 
@@ -2801,7 +2803,7 @@
     if (!S.anaSeen) return;
     var j = (store.state.jobs || []).filter(function (x) { return x.id === S.anaSeen; })[0];
     if (!j) return;
-    if (j.status === "done") { S.anaSeen = null; toast(j.type === "news" ? "Informe listo" : j.type === "taxrules" ? "Resumen de normas listo (Impuestos)" : "Borrador de tesis listo: revisalo en el Diario"); if (j.reportId) S.ui.repId = j.reportId; }
+    if (j.status === "done") { S.anaSeen = null; toast(j.type === "news" ? "Informe listo" : j.type === "taxrules" ? "Resumen de normas listo (Impuestos)" : "Borrador de tesis listo: revisalo en Tesis de activos"); if (j.reportId) S.ui.repId = j.reportId; }
     else if (j.status === "error") { S.anaSeen = null; toast("El Analista no pudo terminar: " + (j.error || ""), true); }
   }
   function anaBanner(j, what, mins) {
@@ -2937,14 +2939,55 @@
   }
 
   /* ---------- Diario: tesis y revisiones ---------- */
+  /* ---------- Etapa 17: niveles de precio de las tesis y alertas ---------- */
+  function alertMargin() { var v = (store.state.settings || {}).thesisAlertPct; return v !== undefined && v !== null && v !== "" && isNum(+v) && +v >= 0 ? +v / 100 : 0.10; }
+  function thesisAlertsNow() { return memo("thal:" + today(), [store.state.theses, store.state.settings, store.state.origin], function () { return E.thesisAlerts(store.state, store.state.theses || {}, { margin: alertMargin(), today: today() }); }); }
+  function unitTxt(kind) { return kind === "mep" ? "US$ MEP" : "US$"; }
+  function lvPrice(p, kind) { return isNum(p) ? unitTxt(kind) + " " + fNum(p, 2) : "—"; }
+  function lvName(l) { return l.side === "buy" ? "Compra" : l.kind === "parcial" ? "Venta parcial" : l.kind === "alerta" ? "Alerta lejana" : "Venta"; }
+  function lvStateTxt(l) {
+    if (!l.state) return null;
+    if (l.side === "buy") return l.state === "zona" ? ["ok", "En tu zona de compra"] : ["warn", "Cerca de tu nivel de compra"];
+    var n = l.kind === "parcial" ? "venta parcial" : l.kind === "alerta" ? "alerta" : "venta";
+    return l.state === "superado" ? ["ok", "Pasó tu nivel de " + n] : ["warn", "Cerca de tu nivel de " + n];
+  }
+  function distTxt(l) {
+    if (!isNum(l.price)) return "sin precio";
+    if (l.state === "zona" || l.state === "superado") return "ya está " + fNum(Math.abs(l.vsLevel) * 100, 1) + "% " + (l.side === "buy" ? "por debajo" : "por encima");
+    return "tiene que " + (l.side === "buy" ? "bajar " : "subir ") + fNum(l.gap * 100, 1) + "%";
+  }
+  function thSummary(t) { return t.summary || t.story || ""; }
+  function blockTxt(a) { var b = E.normBlock(a && a.block); return b ? b + (b === E.EM_BLOCK ? " · " + E.emSubOf(a) : "") : ""; }
+  // Tabla de niveles de una tesis con el precio actual y cuánto falta (compact: para la ficha del activo)
+  function levelsHtml(t, compact) {
+    var r = E.thesisLevels(store.state, t, { margin: alertMargin(), today: today() });
+    if (!r.levels.length) return '<p class="dim" style="margin:0;font-size:13.5px">Sin niveles de compra ni de venta. Editá la tesis para cargarlos' + (compact ? "" : ": con ellos Inicio te avisa cuando el precio se acerca") + ".</p>";
+    var head = '<p class="dim" style="margin:0 0 6px;font-size:13px">Precio actual: <b>' + (r.price ? lvPrice(r.price.p, r.kind) + "</b> (" + esc(r.label) + ", " + fDate(r.price.date) + ")" : "sin precio</b>") + "</p>";
+    return head + '<div class="tw" tabindex="0"><table class="lvtable"><thead><tr><th class="l">Nivel</th><th>Precio</th>' + (compact ? "" : '<th class="l">Plazo</th>') + '<th class="l">Estado</th>' + (compact ? "" : '<th class="l">Nota</th>') + "</tr></thead><tbody>" +
+      r.levels.map(function (l) { var st = lvStateTxt(l); return '<tr><td class="l">' + lvName(l) + '</td><td class="num">' + lvPrice(l.p, r.kind) + "</td>" + (compact ? "" : '<td class="l">' + esc(l.horizon || "—") + "</td>") + '<td class="l">' + (st ? '<span class="pill ' + st[0] + '">' + esc(st[1]) + "</span> " : "") + '<span class="dim">' + distTxt(l) + "</span>" + (compact && l.horizon ? '<span class="dim"> · ' + esc(l.horizon) + "</span>" : "") + "</td>" + (compact ? "" : '<td class="l dim">' + esc(l.note || "") + "</td>") + "</tr>"; }).join("") + "</tbody></table></div>";
+  }
+  function levelsChips(t) {
+    var r = E.thesisLevels(store.state, t, { margin: alertMargin(), today: today() });
+    if (!r.levels.length) return '<div class="meta dim">Sin niveles de precio</div>';
+    return '<div class="meta lvchips">' + r.levels.map(function (l) { var st = lvStateTxt(l); return '<span class="lvchip' + (st ? " " + st[0] : "") + '">' + lvName(l) + " " + lvPrice(l.p, r.kind) + "</span>"; }).join("") + "</div>";
+  }
+  function thesisAlertBlock() {
+    var al = thesisAlertsNow(); if (!al.length) return "";
+    var h = '<section class="panel talert"><div class="sec-title" style="margin-top:0"><h2>Alertas de tesis</h2><small>' + al.length + " nivel" + (al.length > 1 ? "es" : "") + " cerca o alcanzado" + (al.length > 1 ? "s" : "") + '</small></div><ul class="tal-list">';
+    al.slice(0, 12).forEach(function (l) {
+      var st = lvStateTxt(l);
+      h += '<li><button type="button" class="tal" data-act="thesis-open" data-id="' + esc(l.thesisId) + '"><span class="tk">' + esc(l.assetId) + '</span><span class="pill ' + st[0] + '">' + esc(st[1]) + '</span><span class="tal-d"><b>' + lvName(l) + " " + lvPrice(l.p, l.unit) + "</b>" + (l.horizon ? " (" + esc(l.horizon) + ")" : "") + " · precio " + lvPrice(l.price, l.unit) + " del " + fDate(l.date) + " · " + distTxt(l) + (l.status === "borrador" ? " · tesis en borrador" : "") + "</span></button></li>";
+    });
+    return h + '</ul><p class="note" style="margin:8px 0 0">Son los niveles que definiste en cada tesis, en la misma unidad que la ficha del activo. Avisa cuando el precio está a menos de ' + fNum(alertMargin() * 100, 0) + '% (se cambia en Ajustes). Es un recordatorio de tu plan, no una recomendación.</p></section>';
+  }
   function thesesOf(id) { return Object.keys(store.state.theses || {}).map(function (k) { return store.state.theses[k]; }).filter(function (t) { return !id || t.assetId === id; }).sort(function (a, b) { return (b.date || "") < (a.date || "") ? -1 : (b.date || "") > (a.date || "") ? 1 : ((b.createdAt || "") < (a.createdAt || "") ? -1 : 1); }); }
   function currentThesis(id) { return thesesOf(id).filter(function (t) { return t.status === "vigente"; })[0] || null; }
   function reviewKey(p) { return "rev-" + String(p.assetId).toLowerCase() + "-" + String(p.closedDate || "").replace(/-/g, ""); }
   function thesisCard(t) {
     var a = store.state.assets[t.assetId] || {}, ch = E.viewChangeSince(store.state, t.assetId, t.date, today()), stl = ST_LABEL[t.status] || ["", t.status];
     return '<li class="tcard" data-act="thesis-open" data-id="' + esc(t.id) + '" tabindex="0"><div class="top"><span class="tk">' + esc(t.assetId) + "</span>" + '<span class="pill ' + stl[0] + '">' + stl[1] + "</span>" + (t.origin === "analista" ? '<span class="pill">Del Analista</span>' : "") + '<span class="dim" style="margin-left:auto;font-size:13px">' + fDate(t.date) + "</span></div>" +
-      '<div class="meta">' + esc([a.name, t.lynch, t.eje2].filter(Boolean).join(" · ")) + "</div>" + scoresHtml(t) +
-      (t.story ? '<p class="story">' + esc(String(t.story).slice(0, 220)) + (String(t.story).length > 220 ? "…" : "") + "</p>" : "") +
+      '<div class="meta">' + esc([a.name, a.lynch, blockTxt(a)].filter(Boolean).join(" · ")) + "</div>" + scoresHtml(t) +
+      (thSummary(t) ? '<p class="story">' + esc(String(thSummary(t)).slice(0, 220)) + (String(thSummary(t)).length > 220 ? "…" : "") + "</p>" : "") + levelsChips(t) +
       (ch ? '<div class="meta">Precio desde la tesis (en MEP): <b class="' + cls(ch.pct) + '">' + fPct(ch.pct) + "</b> · " + fDate(ch.from.date) + " → " + fDate(ch.to.date) + "</div>" : "") + "</li>";
   }
   function vDiario() {
@@ -2952,13 +2995,13 @@
     if (u.thesisId && st.theses[u.thesisId]) return thesisDetail(st.theses[u.thesisId]);
     var j = lastJobOf("thesis"), run = j && jobRunning(j) && !jobStale(j);
     var acts = '<button type="button" class="btn sec" data-act="thesis-new">Nueva tesis</button><button type="button" class="btn upd-btn" data-act="thesis-ask"' + (run || S.busy || !analystReady() ? " disabled" : "") + ">" + (run ? "El Analista está trabajando…" : "Pedir borrador al Analista") + "</button>";
-    var h = ph("Diario", "Por qué compraste cada activo y qué aprendiste al venderlo. El Analista puede proponerte un borrador con los tres scores y la valuación; la decisión es tuya.", acts);
+    var h = ph("Tesis de activos", "Por qué tenés cada activo, tus niveles de compra y de venta, y qué aprendiste al venderlo. Inicio te avisa cuando el precio se acerca a un nivel. El Analista puede proponerte un borrador; la decisión es tuya.", acts);
     h += anaBanner(j, "investigando " + esc((j && j.assetId) || "el activo") + " (datos, valuación dual y los tres scores)", "entre 8 y 20 minutos");
     h += '<div class="seg" style="margin-bottom:14px"><button type="button" data-act="diario-tab" data-v="tesis" aria-pressed="' + (tab === "tesis") + '">Tesis</button><button type="button" data-act="diario-tab" data-v="revisiones" aria-pressed="' + (tab === "revisiones") + '">Revisiones post-venta</button></div>';
     if (u.thesisAsk) h += thesisAskPanel();
     if (tab === "revisiones") return h + reviewsList();
     var all = thesesOf();
-    if (!all.length) return h + '<div class="empty"><h2>Tu diario está vacío</h2><p>Anotá la tesis de cada posición: la historia, qué tiene que pasar, qué la invalidaría y los tres scores (Buffett, Graham y Lynch, nunca promediados). Después la app la compara con lo que va pasando.</p></div>';
+    if (!all.length) return h + '<div class="empty"><h2>Todavía no hay tesis</h2><p>Anotá la tesis de cada posición: la idea en 2 o 3 líneas, por qué la compraste, qué la reafirma, qué la invalida, el plazo y tus niveles de compra y de venta. Con los niveles, Inicio te avisa cuando el precio se acerca.</p></div>';
     var groups = [["borrador", "Borradores para revisar"], ["vigente", "Vigentes"], ["cerrada", "Cerradas"], ["reemplazada", "Reemplazadas"]];
     groups.forEach(function (g) {
       var l = all.filter(function (t) { return t.status === g[0]; });
@@ -2981,9 +3024,9 @@
     var acts = (t.status === "borrador" ? '<button type="button" class="btn" data-act="thesis-confirm" data-id="' + esc(t.id) + '">Confirmar como vigente</button>' : "") +
       '<button type="button" class="btn sec" data-act="thesis-edit" data-id="' + esc(t.id) + '">Editar</button>' +
       (t.status === "vigente" ? '<button type="button" class="btn sec" data-act="thesis-close" data-id="' + esc(t.id) + '">Cerrar tesis</button>' : "");
-    var h = '<p style="margin:0 0 6px"><button type="button" class="btn ghost small" data-act="thesis-back">← Diario</button></p>';
+    var h = '<p style="margin:0 0 6px"><button type="button" class="btn ghost small" data-act="thesis-back">← Tesis de activos</button></p>';
     h += ph("Tesis de " + esc(t.assetId) + ' <span class="pill ' + stl[0] + '" style="font-size:13px;vertical-align:middle">' + stl[1] + "</span>", esc([a.name, "escrita el " + fDate(t.date), t.origin === "analista" ? "borrador del Analista" : ""].filter(Boolean).join(" · ")), acts);
-    if (t.status === "borrador" && t.origin === "analista") h += '<div class="alert warn" style="margin-bottom:12px"><div><b>Borrador del Analista</b><p>Revisalo: el Analista sugiere la categoría, el tratamiento y los scores; vos definís. Al confirmarlo pasa a vigente' + (currentThesis(t.assetId) ? " y la tesis vigente actual queda como reemplazada" : "") + ".</p></div></div>";
+    if (t.status === "borrador" && t.origin === "analista") h += '<div class="alert warn" style="margin-bottom:12px"><div><b>Borrador del Analista</b><p>Revisalo: el Analista sugiere los scores y la valuación; vos definís la tesis, la categoría y tus niveles de compra y de venta. Al confirmarlo pasa a vigente' + (currentThesis(t.assetId) ? " y la tesis vigente actual queda como reemplazada" : "") + ".</p></div></div>";
     if (u.closingThesis === t.id) h += '<section class="panel" style="margin-bottom:14px"><div class="field"><label for="th-closenote">¿Por qué cerrás la tesis?</label><textarea id="th-closenote" rows="2" placeholder="Ej.: vendí; se cumplió la condición de revisión de márgenes"></textarea></div><div style="display:flex;gap:8px;margin-top:10px"><button type="button" class="btn" data-act="thesis-close-go" data-id="' + esc(t.id) + '">Cerrar tesis</button><button type="button" class="btn ghost" data-act="thesis-close-cancel">Cancelar</button></div></section>';
     h += '<div class="ribbon">' + kpi("Precio al escribirla", t.price && isNum(+t.price.p) ? fMoney(+t.price.p, t.price.ccy === "USD" ? "USD_MEP" : (t.price.ccy || a.priceCurrency)) : "—", "", t.price ? fDate(t.price.date) + (t.price.src ? " · " + esc(srcLabel(t.price.src, src)) : "") : "", "teal") +
       kpi("Desde la tesis", ch ? fPct(ch.pct) : "—", ch ? cls(ch.pct) : "", ch ? "Precio en MEP, " + fDate(ch.from.date) + " → " + fDate(ch.to.date) : "Todavía no hay cierres posteriores a la tesis", "violet") +
@@ -2991,7 +3034,10 @@
     var sec = function (title, body) { return body ? '<section class="tsec"><h2>' + title + "</h2>" + body + "</section>" : ""; };
     var p = function (x) { return x ? "<p>" + citeHtml(x, src).replace(/\n/g, "<br>") + "</p>" : ""; };
     var list = function (l) { return l && l.length ? "<ul>" + l.map(function (x) { return "<li>" + citeHtml(x, src) + "</li>"; }).join("") + "</ul>" : ""; };
-    h += sec("Clasificación", (t.lynch || t.eje2) ? "<p><b>Eje 1 · categoría Lynch:</b> " + esc(t.lynch || "—") + (t.lynchWhy ? " — " + citeHtml(t.lynchWhy, src) : "") + "</p><p><b>Eje 2 · tratamiento:</b> " + esc(t.eje2 || "—") + (t.eje2Why ? " — " + citeHtml(t.eje2Why, src) : "") + "</p>" : "");
+    h += sec("La tesis", p(t.summary) + (t.why ? "<h3>Por qué se compró</h3>" + p(t.why) : "") + (t.horizon ? "<p><b>Plazo estimado:</b> " + esc(t.horizon) + "</p>" : ""));
+    h += sec("Niveles de precio", levelsHtml(t));
+    if ((t.reaffirm && t.reaffirm.length) || (t.invalidate && t.invalidate.length)) h += '<div class="grid2">' + sec("Qué la reafirma", list(t.reaffirm)) + sec("Qué la invalida", list(t.invalidate)) + "</div>";
+    h += sec("Clasificación (la misma del IPS)", "<p><b>Categoría Lynch:</b> " + esc(a.lynch || "sin definir") + " · <b>Bloque:</b> " + esc(blockTxt(a) || "sin definir") + '</p><p class="dim" style="font-size:13px">Es el dato del activo: si lo cambiás acá, cambia también en Activos y en el IPS.</p>' + (t.lynch && t.lynch !== a.lynch ? '<p class="dim" style="font-size:13px">El Analista sugería: ' + esc(t.lynch) + (t.lynchWhy ? " — " + citeHtml(t.lynchWhy, src) : "") + "</p>" : ""));
     h += sec("Rutina de dos minutos", (t.story ? "<h3>La historia</h3>" + p(t.story) : "") + (t.needs ? "<h3>Qué tiene que ocurrir</h3>" + p(t.needs) : "") + (t.risks ? "<h3>Qué la invalidaría</h3>" + p(t.risks) : ""));
     h += sec("Condiciones de revisión", list(t.review));
     if ((t.pros && t.pros.length) || (t.cons && t.cons.length)) h += '<div class="grid2">' + sec("A favor", list(t.pros)) + sec("En contra", list(t.cons)) + "</div>";
@@ -3045,30 +3091,57 @@
   function thesisErrors(t) {
     var e = {};
     if (!t.assetId) e.assetId = "Elegí el activo.";
-    if (!String(t.story || "").trim()) e.story = "Escribí la historia: por qué se realizaría el valor.";
-    if (t.status === "vigente") {
+    if (!String(t.summary || "").trim() && !String(t.story || "").trim()) e.summary = "Escribí la tesis en 2 o 3 líneas.";
+    if (t._lvErr) e.levels = t._lvErr;
+    else {
+      var lv = t.levels || {}, bMax = Math.max.apply(null, [0].concat((lv.buy || []).map(function (l) { return +l.p; }))), sMin = Math.min.apply(null, [Infinity].concat((lv.sell || []).map(function (l) { return +l.p; })));
+      if (bMax > 0 && sMin < Infinity && bMax >= sMin) e.levels = "El nivel de compra tiene que quedar por debajo de los de venta.";
+    }
+    if (t.status === "vigente" && !t.etf) {
       var miss = ["buffett", "graham", "lynch"].filter(function (k) { var s = t.scores[k] && t.scores[k].s; return !(+s >= 1 && +s <= 5); });
-      if (miss.length) e.scores = "Para que quede vigente van los tres scores (falta" + (miss.length > 1 ? "n " : " ") + miss.map(function (k) { return k[0].toUpperCase() + k.slice(1); }).join(", ") + "). Se califican siempre los tres y no se promedian.";
+      if (miss.length) e.scores = "Para que quede vigente van los tres scores (falta" + (miss.length > 1 ? "n " : " ") + miss.map(function (k) { return k[0].toUpperCase() + k.slice(1); }).join(", ") + "). Se califican siempre los tres y no se promedian. Si es un ETF, elegí el tipo «ETF o fondo».";
       if (!String(t.synthesis || "").trim()) e.synthesis = "Agregá la síntesis en prosa: cómo se leen juntos los scores.";
     }
     return e;
   }
   function drawThesisForm() {
     var f = S.form, t = f.t, e = f.showErr ? thesisErrors(t) : {};
-    var ids = Object.keys(store.state.assets).sort();
+    var ids = Object.keys(store.state.assets).filter(function (k) { return !store.state.assets[k].mergeInto; }).sort();
+    var a = store.state.assets[t.assetId] || null;
+    if (t._lynch === undefined) t._lynch = a ? a.lynch || "" : "";
+    if (t._block === undefined) t._block = a ? E.normBlock(a.block) || "" : "";
+    if (t.etf === undefined) t.etf = !!(a && a.type === "cedear_etf");
     var ta = function (id, label, val, rows, hint) { return '<div class="field' + (e[id] ? " has-err" : "") + '"><label for="th-' + id + '">' + label + '</label><textarea id="th-' + id + '" rows="' + (rows || 3) + '">' + esc(val || "") + "</textarea>" + (hint ? '<span class="hint">' + hint + "</span>" : "") + (e[id] ? '<span class="err">' + esc(e[id]) + "</span>" : "") + "</div>"; };
-    var sel = function (id, label, list, val, empty) { return '<div class="field"><label for="th-' + id + '">' + label + '</label><select id="th-' + id + '">' + (empty ? '<option value="">' + empty + "</option>" : "") + list.map(function (x) { return '<option value="' + esc(x) + '"' + (val === x ? " selected" : "") + ">" + esc(x) + "</option>"; }).join("") + "</select></div>"; };
+    var sel = function (id, label, list, val, empty) { return '<div class="field"><label for="th-' + id + '">' + label + '</label><select id="th-' + id + '">' + (empty ? '<option value="">' + empty + "</option>" : "") + list.map(function (x) { var v = Array.isArray(x) ? x[0] : x, l = Array.isArray(x) ? x[1] : x; return '<option value="' + esc(v) + '"' + (val === v ? " selected" : "") + ">" + esc(l) + "</option>"; }).join("") + "</select></div>"; };
     var star = function (k, label) { var x = t.scores[k] || {}; return '<div class="scedit"><div class="field"><label for="th-s-' + k + '">' + label + '★</label><select id="th-s-' + k + '"><option value="">Sin calificar</option>' + [1, 2, 3, 4, 5].map(function (n) { return '<option value="' + n + '"' + (+x.s === n ? " selected" : "") + ">" + "★".repeat(n) + " (" + n + ")</option>"; }).join("") + '</select></div><div class="field"><label for="th-w-' + k + '">Por qué</label><textarea id="th-w-' + k + '" rows="2">' + esc(x.why || "") + "</textarea></div></div>"; };
+    var lvInfo = a ? E.thesisLevels(store.state, { assetId: t.assetId }, {}) : null;
+    var unit = lvInfo ? unitTxt(lvInfo.kind) : "US$";
+    var lv = t.levels || {}, buys = (lv.buy || []).slice(), sells = (lv.sell || []).slice();
+    var nb = Math.min(4, Math.max(2, buys.length + 1)), ns = Math.min(5, Math.max(3, sells.length + 1));
+    var inp = function (id, val, label, ph, cls) { return '<input type="text" id="' + id + '" class="' + (cls || "") + '" value="' + esc(val == null ? "" : val) + '" aria-label="' + esc(label) + '" placeholder="' + esc(ph || "") + '"' + (cls === "lvp" ? ' inputmode="decimal"' : "") + ">"; };
+    var rowsB = "", rowsS = "";
+    for (var i = 0; i < nb; i++) { var b = buys[i] || {}; rowsB += '<div class="lvrow buy"><span class="lvk">Compra <span class="dim" style="font-weight:400">(acumular por debajo)</span></span>' + inp("th-lb-p-" + i, b.p != null ? fNum(b.p, 2) : "", "Precio de compra " + (i + 1), unit, "lvp") + inp("th-lb-h-" + i, b.horizon, "Plazo del nivel de compra " + (i + 1), "Plazo") + inp("th-lb-n-" + i, b.note, "Nota del nivel de compra " + (i + 1), "Nota (opcional)") + "</div>"; }
+    for (var j = 0; j < ns; j++) { var x = sells[j] || {}; rowsS += '<div class="lvrow sell"><select id="th-ls-k-' + j + '" aria-label="Tipo del nivel de venta ' + (j + 1) + '">' + [["venta", "Venta"], ["parcial", "Venta parcial"], ["alerta", "Alerta lejana"]].map(function (o) { return '<option value="' + o[0] + '"' + ((x.kind || "venta") === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select>" + inp("th-ls-p-" + j, x.p != null ? fNum(x.p, 2) : "", "Precio de venta " + (j + 1), unit, "lvp") + inp("th-ls-h-" + j, x.horizon, "Plazo del nivel de venta " + (j + 1), "Plazo") + inp("th-ls-n-" + j, x.note, "Nota del nivel de venta " + (j + 1), "Nota (opcional)") + "</div>"; }
     var h = '<div class="scrim" data-act="scrim"><div class="drawer wide" role="dialog" aria-modal="true" aria-labelledby="th-title"><header role="none"><h2 id="th-title">' + (f.editing ? "Editar tesis de " + esc(t.assetId) : "Nueva tesis") + '</h2><button type="button" class="icon-btn" data-act="close-form" aria-label="Cerrar">' + ICON.close + "</button></header>" +
       '<form id="thesis-form" class="body" novalidate>' +
       '<div class="row3"><div class="field' + (e.assetId ? " has-err" : "") + '"><label for="th-assetId">Activo</label><select id="th-assetId"' + (f.editing ? " disabled" : "") + '><option value="">Elegí</option>' + ids.map(function (k) { return '<option value="' + esc(k) + '"' + (t.assetId === k ? " selected" : "") + ">" + esc(k) + "</option>"; }).join("") + "</select>" + (e.assetId ? '<span class="err">' + esc(e.assetId) + "</span>" : "") + "</div>" +
       '<div class="field"><label for="th-date">Fecha</label><input type="date" id="th-date" value="' + esc(t.date) + '" max="' + today() + '"></div>' +
       sel("status", "Estado", ["vigente", "borrador"].concat(f.editing && (t.status === "cerrada" || t.status === "reemplazada") ? [t.status] : []), t.status) + "</div>" +
-      '<div class="row2">' + sel("lynch", "Eje 1 · categoría Lynch", LYNCH, t.lynch, "Sin definir") + sel("eje2", "Eje 2 · tratamiento", EJE2, t.eje2, "Sin definir") + "</div>" +
-      ta("story", "La historia: por qué se realizaría el valor", t.story, 3) + ta("needs", "Qué tiene que ocurrir", t.needs, 2) + ta("risks", "Qué la invalidaría", t.risks, 2) +
+      '<h3 class="fsub">Clasificación <span class="dim">— la misma del IPS: se guarda en el activo</span></h3>' +
+      '<div class="row3">' + sel("alynch", "Categoría Lynch", LYNCH, t._lynch, "Sin definir") + sel("ablock", "Bloque (IPS)", BLOQUES, t._block, "Sin definir") + sel("etf", "Tipo", [["0", "Empresa"], ["1", "ETF o fondo"]], t.etf ? "1" : "0") + "</div>" +
+      ta("summary", "La tesis en 2 o 3 líneas", t.summary, 3) + ta("why", "Por qué se compró", t.why, 2) +
+      '<div class="row2">' + ta("reaffirm", "Qué la reafirma", (t.reaffirm || []).join("\n"), 3, "Una por línea: hechos observables que confirman la idea.") + ta("invalidate", "Qué la invalida", (t.invalidate || []).join("\n"), 3, "Una por línea: qué tendría que pasar para que deje de valer.") + "</div>" +
+      '<div class="field" style="max-width:340px"><label for="th-horizon">Plazo estimado</label><input type="text" id="th-horizon" value="' + esc(t.horizon || "") + '" placeholder="Ej.: 2 a 3 años"></div>' +
+      '<h3 class="fsub">Niveles de precio <span class="dim">— en ' + esc(lvInfo ? lvInfo.label : "la unidad de la ficha del activo") + "</span></h3>" +
+      (lvInfo && lvInfo.price ? '<p class="dim" style="margin:0 0 8px;font-size:13.5px">Precio actual: <b>' + lvPrice(lvInfo.price.p, lvInfo.kind) + "</b> (" + fDate(lvInfo.price.date) + ")</p>" : "") +
+      (e.levels ? '<p class="err" style="margin:0 0 8px">' + esc(e.levels) + "</p>" : "") +
+      '<div class="lvgrid">' + rowsB + rowsS + "</div>" +
+      '<p class="hint" style="margin:6px 0 0">Inicio avisa cuando el precio está a menos de ' + fNum(alertMargin() * 100, 0) + "% de un nivel. Dejá vacío lo que no uses.</p>" +
+      '<h3 class="fsub">Rutina de dos minutos <span class="dim">(opcional)</span></h3>' +
+      ta("story", "La historia", t.story, 2) + ta("needs", "Qué tiene que ocurrir", t.needs, 2) + ta("risks", "Qué la invalidaría", t.risks, 2) +
       ta("review", "Condiciones de revisión", (t.review || []).join("\n"), 3, "Una por línea. Hechos observables y con fecha: «margen bruto del Q4 debajo de 70%», «resultados del 28/10».") +
       '<div class="row2">' + ta("pros", "A favor", (t.pros || []).join("\n"), 3, "Uno por línea.") + ta("cons", "En contra (mismo rigor)", (t.cons || []).join("\n"), 3, "Uno por línea.") + "</div>" +
-      '<h3 class="fsub">Los tres scores <span class="dim">— siempre los tres, de 1 a 5, nunca promediados</span></h3>' + (e.scores ? '<p class="err" style="margin:0 0 8px">' + esc(e.scores) + "</p>" : "") +
+      '<h3 class="fsub">Los tres scores <span class="dim">— siempre los tres, de 1 a 5, nunca promediados' + (t.etf ? " (no hacen falta en un ETF)" : "") + "</span></h3>" + (e.scores ? '<p class="err" style="margin:0 0 8px">' + esc(e.scores) + "</p>" : "") +
       star("buffett", "Buffett") + star("graham", "Graham") + star("lynch", "Lynch") + ta("synthesis", "Síntesis en prosa", t.synthesis, 3, "Cómo se leen juntos los scores y la valuación (ej.: «Graham bajo es esperable en un alto crecimiento»).") +
       '<h3 class="fsub">Valuación dual <span class="dim">— por separado, nunca combinadas (opcional)</span></h3>' +
       '<div class="row2"><div class="field"><label for="th-vg">Graham: veredicto</label><input type="text" id="th-vg" value="' + esc(t.valuation.graham.verdict || "") + '" placeholder="margen amplio / moderado / escaso / inexistente"></div><div class="field"><label for="th-vb">Buffett (DCF): veredicto</label><input type="text" id="th-vb" value="' + esc(t.valuation.buffett.verdict || "") + '" placeholder="infravalorado / valor justo / sobrevaluado"></div></div>' +
@@ -3079,10 +3152,19 @@
   function readThesisForm() {
     var t = S.form.t, v = function (id) { var el = $("#th-" + id); return el ? el.value : ""; };
     var lines = function (id) { return v(id).split(/\n/).map(function (x) { return x.trim(); }).filter(Boolean); };
-    if (!S.form.editing) t.assetId = v("assetId");
-    t.date = v("date") || today(); t.status = v("status"); t.lynch = v("lynch"); t.eje2 = v("eje2");
-    ["story", "needs", "risks", "synthesis"].forEach(function (k) { t[k] = v(k).trim(); });
+    if (!S.form.editing) { var na = v("assetId"); if (na !== t.assetId) { t.assetId = na; var a2 = store.state.assets[na] || {}; t._lynch = a2.lynch || ""; t._block = E.normBlock(a2.block) || ""; t.etf = a2.type === "cedear_etf"; return; } }
+    t.date = v("date") || today(); t.status = v("status");
+    t._lynch = v("alynch"); t._block = v("ablock"); t.etf = v("etf") === "1";
+    ["summary", "why", "story", "needs", "risks", "synthesis"].forEach(function (k) { t[k] = v(k).trim(); });
+    t.horizon = v("horizon").trim();
+    t.reaffirm = lines("reaffirm"); t.invalidate = lines("invalidate");
     t.review = lines("review"); t.pros = lines("pros"); t.cons = lines("cons");
+    var bad = [], buy = [], sell = [];
+    for (var i = 0; $("#th-lb-p-" + i); i++) { var ps = v("lb-p-" + i).trim(), pb = parseNum(ps); if (!ps) continue; if (!(pb > 0)) { bad.push(ps); continue; } buy.push({ p: pb, horizon: v("lb-h-" + i).trim(), note: v("lb-n-" + i).trim() }); }
+    for (var j = 0; $("#th-ls-p-" + j); j++) { var ss = v("ls-p-" + j).trim(), psl = parseNum(ss); if (!ss) continue; if (!(psl > 0)) { bad.push(ss); continue; } sell.push({ p: psl, kind: v("ls-k-" + j) || "venta", horizon: v("ls-h-" + j).trim(), note: v("ls-n-" + j).trim() }); }
+    buy.sort(function (x, y) { return y.p - x.p; }); sell.sort(function (x, y) { return x.p - y.p; });
+    t.levels = { buy: buy, sell: sell };
+    t._lvErr = bad.length ? "Revisá el precio «" + bad[0] + "»: tiene que ser un número mayor que cero." : null;
     ["buffett", "graham", "lynch"].forEach(function (k) { var s = v("s-" + k); t.scores[k] = { s: s ? +s : null, why: v("w-" + k).trim() }; });
     t.valuation.graham.verdict = v("vg").trim(); t.valuation.graham.text = v("vgt").trim(); t.valuation.buffett.verdict = v("vb").trim(); t.valuation.buffett.text = v("vbt").trim();
   }
@@ -3091,8 +3173,11 @@
     var t = S.form.t, errs = thesisErrors(t);
     if (Object.keys(errs).length) { S.form.showErr = true; drawThesisForm(); var el = $("#overlay .has-err, #overlay .err"); if (el) el.scrollIntoView({ block: "center" }); return; }
     if (!t.origin) t.origin = "manual";
+    var asset = store.state.assets[t.assetId], cls2 = { lynch: t._lynch || "", block: t._block || "" };
+    delete t._lynch; delete t._block; delete t._lvErr; delete t.eje2; delete t.eje2Why;
+    var pre = asset && ((asset.lynch || "") !== cls2.lynch || (E.normBlock(asset.block) || "") !== cls2.block) ? store.saveAsset(Object.assign({}, asset, { id: t.assetId, lynch: cls2.lynch, block: cls2.block })) : Promise.resolve();
     if (!t.price) { var a = store.state.assets[t.assetId], pr = E.priceAt(store.state.prices[t.assetId], t.date); if (pr) t.price = { p: pr.p, ccy: (a && a.priceCurrency) || "ARS", date: pr.date, src: pr.src || "app" }; }
-    saveThesisWithStatus(t).then(function (id) { closeForm(); S.ui.thesisId = id; S.ui.diarioTab = "tesis"; if (S.view !== "diario") setView("diario"); else render(); toast("Tesis guardada"); }).catch(function (e) { toast(errMsg(e), true); });
+    pre.then(function () { return saveThesisWithStatus(t); }).then(function (id) { closeForm(); S.ui.thesisId = id; S.ui.diarioTab = "tesis"; if (S.view !== "diario") setView("diario"); else render(); toast("Tesis guardada"); }).catch(function (e) { toast(errMsg(e), true); });
   }
   // Al dejar una tesis vigente, la vigente anterior del mismo activo pasa a "reemplazada".
   function saveThesisWithStatus(t) {
@@ -3112,12 +3197,12 @@
     var st = store.state, t = st.theses[id]; if (!t || !AI.sample) return;
     var s = S.calc.byAsset[t.assetId] || null, ch = E.viewChangeSince(st, t.assetId, t.date, today()), nw = latestNewsFor(t.assetId);
     var data = {
-      hoy: today(), activo: t.assetId, tesis: { fecha: t.date, estado: t.status, categoria_lynch: t.lynch || null, tratamiento: t.eje2 || null, historia: t.story || null, que_tiene_que_ocurrir: t.needs || null, que_la_invalidaria: t.risks || null, condiciones_de_revision: t.review || [], scores: t.scores || {} },
+      hoy: today(), activo: t.assetId, tesis: { fecha: t.date, estado: t.status, categoria_lynch: (st.assets[t.assetId] || {}).lynch || null, tesis: t.summary || null, por_que_se_compro: t.why || null, que_la_reafirma: t.reaffirm || [], que_la_invalida: t.invalidate || [], plazo: t.horizon || null, historia: t.story || null, que_tiene_que_ocurrir: t.needs || null, que_la_invalidaria: t.risks || null, condiciones_de_revision: t.review || [], scores: t.scores || {} },
       precio_desde_la_tesis: ch ? { desde: ch.from.date, hasta: ch.to.date, variacion_pct_en_mep: r2(ch.pct * 100, 1) } : "sin precios suficientes",
       posicion: s ? { cantidad: r2(s.qty, 4), valor_usd: r2(s.valueUSD), resultado_total_usd: r2(s.totalUSD), no_realizado_usd: r2(s.unrealizedUSD), desde: s.firstDate } : "sin operaciones",
       ultima_noticia: nw ? { fecha_informe: (nw.report.createdAt || "").slice(0, 10), texto: String(nw.item.text || "").replace(/\[s\d+(?:\s*,\s*s\d+)*\]/g, "") } : "sin informes del Analista"
     };
-    var prompt = "Sos el asistente de seguimiento del diario de inversiones de Julio. Compará su tesis con los datos de la app de abajo. Reglas: usá SOLO estos datos (no agregues hechos ni números que no estén); si una condición no se puede evaluar con estos datos, su estado es \"sin datos\"; nada binario: no digas comprar, vender ni mantener; español rioplatense, breve.\n" +
+    var prompt = "Sos el asistente de seguimiento de las tesis de inversión de Julio. Compará su tesis con los datos de la app de abajo. Reglas: usá SOLO estos datos (no agregues hechos ni números que no estén); si una condición no se puede evaluar con estos datos, su estado es \"sin datos\"; nada binario: no digas comprar, vender ni mantener; español rioplatense, breve.\n" +
       "Devolvé JSON: {\"resumen\": \"2 o 3 oraciones\", \"condiciones\": [{\"texto\": \"condición o hito de la tesis\", \"estado\": \"cumplida\" | \"no cumplida\" | \"sin datos\", \"nota\": \"qué dato lo muestra\"}], \"alertas\": [\"cosas concretas para mirar\"]}. Incluí en condiciones cada condición de revisión y los puntos de \"qué tiene que ocurrir\" y \"qué la invalidaría\".\n\nDATOS:\n" + JSON.stringify(data);
     S.ui.checking = true; render();
     AI.sample.json(prompt, { modelTier: "default", cache: false }).then(function (r) {
@@ -3216,8 +3301,8 @@
     var t = currentThesis(id) || thesesOf(id)[0], nw = latestNewsFor(id), h = "";
     var j = lastJobOf("news", function (x) { return x.scope === "activo" && x.assetId === id; }), run = j && jobRunning(j) && !jobStale(j);
     h += '<div class="sec-title"><h2>Tesis</h2><button type="button" class="btn sec small" data-act="' + (t ? "thesis-open" : "thesis-new-asset") + '" data-id="' + esc(t ? t.id : id) + '">' + (t ? "Ver tesis" : "Escribir tesis") + "</button></div>";
-    if (t) { var stl = ST_LABEL[t.status] || ["", t.status]; h += '<div class="panel" style="font-size:14px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="pill ' + stl[0] + '">' + stl[1] + '</span><span class="dim">' + fDate(t.date) + "</span>" + scoresHtml(t) + "</div>" + (t.story ? '<p style="margin:8px 0 0">' + esc(String(t.story).slice(0, 300)) + "</p>" : "") + (t.checks && t.checks.length ? '<p class="dim" style="margin:6px 0 0;font-size:13px">Último seguimiento (' + fDate(t.checks[t.checks.length - 1].at.slice(0, 10)) + "): " + esc(String(t.checks[t.checks.length - 1].resumen || "").slice(0, 220)) + "</p>" : "") + "</div>"; }
-    else h += '<p class="dim" style="margin:0">Sin tesis. Anotá por qué lo tenés' + (EQUITY.indexOf(a.type) >= 0 ? " o pedile un borrador al Analista desde el Diario" : "") + ".</p>";
+    if (t) { var stl = ST_LABEL[t.status] || ["", t.status]; h += '<div class="panel" style="font-size:14px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="pill ' + stl[0] + '">' + stl[1] + '</span><span class="dim">' + fDate(t.date) + "</span>" + scoresHtml(t) + "</div>" + (thSummary(t) ? '<p style="margin:8px 0 0">' + esc(String(thSummary(t)).slice(0, 300)) + "</p>" : "") + '<div style="margin-top:8px">' + levelsHtml(t, true) + "</div>" + (t.checks && t.checks.length ? '<p class="dim" style="margin:6px 0 0;font-size:13px">Último seguimiento (' + fDate(t.checks[t.checks.length - 1].at.slice(0, 10)) + "): " + esc(String(t.checks[t.checks.length - 1].resumen || "").slice(0, 220)) + "</p>" : "") + "</div>"; }
+    else h += '<p class="dim" style="margin:0">Sin tesis. Anotá por qué lo tenés' + (EQUITY.indexOf(a.type) >= 0 ? " o pedile un borrador al Analista desde Tesis de activos" : "") + ".</p>";
     h += '<div class="sec-title"><h2>Noticias</h2><button type="button" class="btn sec small" data-act="news-asset" data-id="' + esc(id) + '"' + (run || S.busy || !analystReady() ? " disabled" : "") + ">" + (run ? '<span class="spin"></span>Buscando…' : "Buscar noticias") + "</button></div>";
     if (nw) h += '<div class="panel" style="font-size:14px"><p style="margin:0">' + citeHtml(nw.item.text, nw.report.sources) + '</p><p class="dim" style="margin:6px 0 0;font-size:12.5px">Informe del ' + whenTxt(nw.report.createdAt) + ' · <button type="button" class="btn ghost small" style="padding:0 4px" data-act="rep-open" data-id="' + esc(nw.report.id) + '">ver informe</button></p></div>';
     else h += '<p class="dim" style="margin:0">Todavía no hay noticias de este activo. "Buscar noticias" le pide al Analista lo del último mes, con fuente.</p>';
@@ -3892,6 +3977,13 @@
   });
   document.addEventListener("change", function (ev) {
     var t = ev.target;
+    if (S.form && S.form.kind === "thesis" && (t.id === "th-assetId" || t.id === "th-etf")) { readThesisForm(); drawThesisForm(); var bk = $("#" + t.id); if (bk) bk.focus(); return; }
+    if (t.id === "tal-pct") {
+      var pv = parseNum(t.value);
+      if (!(pv >= 0 && pv <= 50)) { toast("El margen va de 0 a 50 %.", true); return; }
+      store.saveSettings({ thesisAlertPct: pv }).then(function () { toast("Margen de las alertas de tesis: " + fNum(pv, 0) + " %"); }).catch(function (e) { toast(errMsg(e), true); });
+      return;
+    }
     if (S.form && (t.closest("#op-form") || t.closest("#asset-form"))) {
       if (t.tagName === "SELECT" || t.type === "date") { var e2 = new Event("input", { bubbles: true }); t.dispatchEvent(e2); }
       return;

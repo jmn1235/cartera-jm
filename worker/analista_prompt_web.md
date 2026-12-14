@@ -62,7 +62,8 @@ Forma: {type:"thesis", assetId, ticker, name, assetType, underlying, lynchHint, 
 Cada subagente devuelve SOLO JSON con cada dato como {value, date, src_url}.
 
 ### 3b. Analizar (vos, con Python para los cálculos)
-- Eje 1 (categoría Lynch): bajo crecimiento / estable / alto crecimiento / cíclica / recuperable / activo oculto, con 1 línea de por qué. Eje 2 (tratamiento sugerido): defensiva / convicción / situación especial, con 1 línea. El analista sugiere; el inversor define.
+- Categoría Lynch sugerida (la misma clasificación del IPS): bajo crecimiento / estable / alto crecimiento / cíclica / recuperable / activo oculto, con 1 línea de por qué. Solo se sugiere: la categoría vive en el activo y la define el inversor. No hay Eje 2 (tratamiento): no lo propongas.
+- La tesis en 2 o 3 líneas (summary), por qué se compraría (why), qué la reafirma (reaffirm: 2-4 hechos observables) y qué la invalida (invalidate: 2-4 hechos observables), con un plazo estimado (horizon). Los niveles de compra y de venta los define el inversor: no los propongas como orden; si das referencias de valuación, van en el texto de la valuación.
 - A favor (3-4) y en contra (3-4): concretos, con datos y fuente. Mismo rigor en ambos.
 - Valuación dual, por separado y nunca combinada:
   · Graham: earnings yield (1/PER, con ganancias promedio de varios años) vs. rendimiento de bonos AAA de largo plazo (dato con fecha y fuente); exceso acumulado en 10 años vs. ~50% del precio. Veredicto: margen amplio / moderado / escaso / inexistente, con el número.
@@ -83,7 +84,7 @@ Cada subagente devuelve SOLO JSON con cada dato como {value, date, src_url}.
 Documento theses/<id> con id "tesis-<assetId en minúscula>-<AAAAMMDD>-<HHMM>", `fsrest.py set`:
 {assetId, status:"borrador", origin:"analista", jobId, date:"<AAAA-MM-DD>", createdAt:<ISO>,
  price:{p, ccy, date, src}, facts:[{label, value, date, src}] (en price.src y facts[].src va el NOMBRE de la fuente, ej. "Yahoo Finance", no el id) (8 a 14 datos clave: P/E TTM, P/E fwd, EPS, beta, rango 52s, cap., div. yield, próximos resultados, etc.),
- lynch:"<categoría>", lynchWhy, eje2:"defensiva"|"convicción"|"situación especial", eje2Why,
+ lynch:"<categoría sugerida>", lynchWhy, summary:"<2 o 3 líneas>", why, reaffirm:["..."], invalidate:["..."], horizon:"<plazo>",
  pros:["... [s1]", ...], cons:["... [s2]", ...],
  valuation:{graham:{verdict, text}, buffett:{verdict, text}, abct:"<texto>"}, peers:"<texto>", expected:"<texto con los 3 componentes>",
  scores:{graham:{s:1-5, why}, buffett:{s:1-5, why}, lynch:{s:1-5, why}}, synthesis,

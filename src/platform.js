@@ -318,11 +318,14 @@
       var reader = r.body.getReader(), dec = new TextDecoder(), buf = "", msg = { content: [], stop_reason: null }, cur = null;
       function handle(ev) {
         if (ev.type === "message_start") { msg = Object.assign({}, ev.message, { content: [], usage: Object.assign({}, ev.message.usage || {}) }); }
-        else if (ev.type === "content_block_start") { cur = Object.assign({}, ev.content_block); if (cur.type === "text") cur.text = ""; if (cur.type === "tool_use") cur._json = ""; msg.content[ev.index] = cur; }
+        else if (ev.type === "content_block_start") { cur = Object.assign({}, ev.content_block); if (cur.type === "text") cur.text = ""; if (cur.type === "tool_use") cur._json = ""; if (cur.type === "thinking") { cur.thinking = cur.thinking || ""; cur.signature = cur.signature || ""; } msg.content[ev.index] = cur; }
         else if (ev.type === "content_block_delta") {
           var c = msg.content[ev.index];
           if (ev.delta.type === "text_delta") { c.text += ev.delta.text; onDelta(ev.delta.text); }
           else if (ev.delta.type === "input_json_delta") c._json += ev.delta.partial_json;
+          // Razonamiento del modelo: hay que guardarlo entero (texto y firma) para reenviarlo tal cual en la vuelta de herramientas
+          else if (ev.delta.type === "thinking_delta") c.thinking = (c.thinking || "") + ev.delta.thinking;
+          else if (ev.delta.type === "signature_delta") c.signature = (c.signature || "") + ev.delta.signature;
         } else if (ev.type === "content_block_stop") { var b = msg.content[ev.index]; if (b && b.type === "tool_use") { try { b.input = b._json ? JSON.parse(b._json) : {}; } catch (e) { b.input = {}; } delete b._json; } }
         else if (ev.type === "message_delta") { msg.stop_reason = ev.delta.stop_reason; if (ev.usage) Object.assign(msg.usage = msg.usage || {}, ev.usage); }
         else if (ev.type === "error") throw aiError("upstream_error", ev.error && ev.error.message || "error");
@@ -396,7 +399,7 @@
           if (!opts.onText) full = before + textOf(msg);
           if (msg.stop_reason === "tool_use" && turns++ < 12) {
             var uses = msg.content.filter(function (c) { return c.type === "tool_use"; });
-            msgs.push({ role: "assistant", content: msg.content });
+            msgs.push({ role: "assistant", content: msg.content.filter(function (c) { return c && !(c.type === "thinking" && !(c.thinking && c.signature)); }) });
             return Promise.all(uses.map(function (u) {
               var t = byName[u.name];
               return Promise.resolve().then(function () { return t ? t.execute(u.input || {}) : { error: "herramienta desconocida" }; })

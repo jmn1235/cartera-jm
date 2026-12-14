@@ -1087,6 +1087,54 @@
     if (!p0 || !p1 || p1.date <= p0.date || !(p0.p > 0)) return null;
     return { from: { date: p0.date, v: p0.p }, to: { date: p1.date, v: p1.p }, pct: p1.p / p0.p - 1, kind: vs.kind, sym: vs.sym };
   }
+  /* ---------- Etapa 17: niveles de precio de las tesis y alertas ----------
+     Cada tesis guarda niveles en la MISMA unidad que la ficha del activo (viewSeries): CEDEAR → activo de origen en US$;
+     acción del exterior (.E) → US$; acción argentina → pesos ÷ MEP.
+     levels: { buy: [{ p, horizon, note }], sell: [{ p, kind: "venta" | "parcial" | "alerta", horizon, note }] }
+     Compra: "en zona" si el precio ≤ nivel; "cerca" si el precio ≤ nivel × (1 + margen).
+     Venta: "superado" si el precio ≥ nivel; "cerca" si el precio ≥ nivel × (1 − margen).
+     gap = cuánto falta, como fracción del precio actual (0 si ya llegó). */
+  var THESIS_ACTIVE = { vigente: 1, borrador: 1 };
+  function thesisLevels(state, t, opts) {
+    opts = opts || {};
+    var margin = isNum(opts.margin) && opts.margin >= 0 ? opts.margin : 0.10, today = opts.today || "9999-12-31";
+    var vs = viewSeries(state, t.assetId), last = priceAt(vs.series, today), out = [];
+    var lv = t.levels || {};
+    [["buy", lv.buy || []], ["sell", lv.sell || []]].forEach(function (pair) {
+      pair[1].forEach(function (l, i) {
+        var lp = num(l && l.p); if (!(lp > 0)) return;
+        var r = { side: pair[0], idx: i, p: lp, kind: pair[0] === "buy" ? "compra" : (l.kind || "venta"), horizon: l.horizon || "", note: l.note || "", price: last ? last.p : null, date: last ? last.date : null, state: null, gap: null };
+        if (last && last.p > 0) {
+          if (pair[0] === "buy") { r.gap = Math.max(0, (last.p - lp) / last.p); r.state = last.p <= lp ? "zona" : last.p <= lp * (1 + margin) ? "cerca" : null; }
+          else { r.gap = Math.max(0, (lp - last.p) / last.p); r.state = last.p >= lp ? "superado" : last.p >= lp * (1 - margin) ? "cerca" : null; }
+          r.vsLevel = last.p / lp - 1;
+        }
+        out.push(r);
+      });
+    });
+    return { kind: vs.kind, sym: vs.sym, label: vs.label, price: last, levels: out };
+  }
+  // Tesis que manda por activo: la vigente; si no hay, el borrador más nuevo. Cerradas y reemplazadas no cuentan.
+  function activeTheses(theses) {
+    var by = {};
+    Object.keys(theses || {}).forEach(function (k) {
+      var t = theses[k]; if (!t || !THESIS_ACTIVE[t.status] || !t.assetId) return;
+      var cur = by[t.assetId];
+      var rank = function (x) { return (x.status === "vigente" ? "1" : "0") + (x.date || "") + (x.createdAt || ""); };
+      if (!cur || rank(t) > rank(cur)) by[t.assetId] = Object.assign({ id: k }, t);
+    });
+    return by;
+  }
+  function thesisAlerts(state, theses, opts) {
+    var act = activeTheses(theses), out = [];
+    Object.keys(act).forEach(function (id) {
+      var t = act[id], r = thesisLevels(state, t, opts);
+      r.levels.forEach(function (l) { if (l.state) out.push(Object.assign({ assetId: id, thesisId: t.id, status: t.status, unit: r.kind, sym: r.sym }, l)); });
+    });
+    var rk = { zona: 0, superado: 0, cerca: 1 };
+    return out.sort(function (a, b) { return rk[a.state] - rk[b.state] || (a.gap || 0) - (b.gap || 0) || (a.assetId < b.assetId ? -1 : 1); });
+  }
+
   // Precio de una operación expresado como la vista (para marcar compras y ventas en el gráfico del activo).
   function nearOrAfter(series, d, tol) {
     var pr = priceNear(series, d, tol);
@@ -1387,7 +1435,7 @@
     addDays: addDays, addMonths: addMonths, REF_KEYS: REF_KEYS, REF_LABEL: REF_LABEL, REF_SHORT: REF_SHORT, refDates: refDates,
     priceNear: priceNear, priceInMep: priceInMep, variation: variation, variations: variations, opFlowUSD: opFlowUSD,
     EM_BLOCK: EM_BLOCK, EM_SUB_AR: EM_SUB_AR, EM_SUB_GL: EM_SUB_GL, emSubOf: emSubOf, normBlock: normBlock,
-    valueAt: valueAt, periodReturn: periodReturn, qualityCheck: qualityCheck, qualityAll: qualityAll, findDuplicate: findDuplicate, priceChangeSince: priceChangeSince, spikeDates: spikeDates, ratioFactorAt: ratioFactorAt, cleanSeries: cleanSeries, viewSeries: viewSeries, variationView: variationView, viewChangeSince: viewChangeSince, opViewPrice: opViewPrice, holdingDays: holdingDays, simpleAnnual: simpleAnnual, periodFlows: periodFlows, IPS_CEILINGS: IPS_CEILINGS, IPS_SOURCE: IPS_SOURCE, ipsBlockOf: ipsBlockOf, ipsCheck: ipsCheck, simulateMoves: simulateMoves, annualReport: annualReport, ceilingLabel: ceilingLabel, bondFlows: bondFlows, residualFactor: residualFactor, maturity: maturity, bondYield: bondYield, expectedPayments: expectedPayments, missingCollections: missingCollections, seriesReturn: seriesReturn, benchReturns: benchReturns, IPS_BENCH: IPS_BENCH, evolution: evolution, evolutionDaily: evolutionDaily, periodSummary: periodSummary, evolutionStats: evolutionStats, historyPlan: historyPlan, weekFriday: weekFriday, SCHED_TZ: SCHED_TZ, DOW_NAMES: DOW_NAMES, parseHHMM: parseHHMM, schedValid: schedValid, schedCron: schedCron, schedOccurrences: schedOccurrences, schedNext: schedNext, schedPrev: schedPrev, schedLabel: schedLabel, schedMissed: schedMissed
+    valueAt: valueAt, periodReturn: periodReturn, qualityCheck: qualityCheck, qualityAll: qualityAll, findDuplicate: findDuplicate, priceChangeSince: priceChangeSince, spikeDates: spikeDates, ratioFactorAt: ratioFactorAt, cleanSeries: cleanSeries, viewSeries: viewSeries, variationView: variationView, viewChangeSince: viewChangeSince, opViewPrice: opViewPrice, thesisLevels: thesisLevels, activeTheses: activeTheses, thesisAlerts: thesisAlerts, holdingDays: holdingDays, simpleAnnual: simpleAnnual, periodFlows: periodFlows, IPS_CEILINGS: IPS_CEILINGS, IPS_SOURCE: IPS_SOURCE, ipsBlockOf: ipsBlockOf, ipsCheck: ipsCheck, simulateMoves: simulateMoves, annualReport: annualReport, ceilingLabel: ceilingLabel, bondFlows: bondFlows, residualFactor: residualFactor, maturity: maturity, bondYield: bondYield, expectedPayments: expectedPayments, missingCollections: missingCollections, seriesReturn: seriesReturn, benchReturns: benchReturns, IPS_BENCH: IPS_BENCH, evolution: evolution, evolutionDaily: evolutionDaily, periodSummary: periodSummary, evolutionStats: evolutionStats, historyPlan: historyPlan, weekFriday: weekFriday, SCHED_TZ: SCHED_TZ, DOW_NAMES: DOW_NAMES, parseHHMM: parseHHMM, schedValid: schedValid, schedCron: schedCron, schedOccurrences: schedOccurrences, schedNext: schedNext, schedPrev: schedPrev, schedLabel: schedLabel, schedMissed: schedMissed
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Engine = api;
