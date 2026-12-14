@@ -30,9 +30,12 @@
   /* ---------------- datos de mercado (repositorio cartera-datos) ---------------- */
   var marketSubs = [];
   function onMarket(cb) { marketSubs.push(cb); if (W.market) cb(); return function () { marketSubs = marketSubs.filter(function (x) { return x !== cb; }); }; }
-  W.loadMarket = function (force) {
-    if (MOCK) { W.market = MOCK.bundle || null; W.marketAt = new Date().toISOString(); marketSubs.forEach(function (f) { f(); }); return Promise.resolve(W.market); }
-    var url = (CFG.dataRepo || "") + "bundle.json" + (force ? "?t=" + Date.now() : "");
+  // sha: lee el archivo de un commit puntual (recién bajado), sin esperar la caché de 5 minutos de raw.githubusercontent
+  W.loadMarket = function (force, sha) {
+    if (MOCK) { if (sha && MOCK.bundleAfter) MOCK.bundle = MOCK.bundleAfter; W.market = MOCK.bundle || null; W.marketAt = new Date().toISOString(); marketSubs.forEach(function (f) { f(); }); return Promise.resolve(W.market); }
+    var base = CFG.dataRepo || "";
+    if (sha && /\/main\/data\/$/.test(base)) base = base.replace(/\/main\/data\/$/, "/" + sha + "/data/");
+    var url = base + "bundle.json" + (force && !sha ? "?t=" + Date.now() : "");
     W.marketLoading = true;
     return fetch(url, { cache: force ? "no-store" : "default" }).then(function (r) {
       if (!r.ok) throw new Error("HTTP " + r.status);
@@ -46,6 +49,76 @@
       marketSubs.forEach(function (f) { try { f(); } catch (x) { /* */ } });
       throw e;
     });
+  };
+
+  /* ---------------- actualizar precios en el momento: GitHub Actions (clave solo en este navegador) ---------------- */
+  var GH_STORE = "cartera.githubToken";
+  var GH_REPO = CFG.dataRepoName || ((CFG.dataRepo || "").match(/githubusercontent\.com\/([^\/]+\/[^\/]+)\//) || [])[1] || "jmn1235/cartera-datos";
+  var GH_WF = CFG.dataWorkflow || "datos.yml";
+  function readGh() { try { return localStorage.getItem(GH_STORE) || null; } catch (e) { return null; } }
+  W.ghToken = readGh();
+  W.ghRepo = GH_REPO;
+  W.setGhToken = function (k) {
+    k = String(k || "").trim();
+    try { if (k) localStorage.setItem(GH_STORE, k); else localStorage.removeItem(GH_STORE); } catch (e) { /* */ }
+    W.ghToken = k || null;
+    return !!W.ghToken;
+  };
+  W.ghHint = function () { var k = W.ghToken; return k ? k.slice(0, 11) + "…" + k.slice(-4) : null; };
+  function ghErr(code, message, extra) { var e = new Error(message); e.code = code; if (extra) Object.assign(e, extra); return e; }
+  function ghStatusErr(st) {
+    if (st === 401) return ghErr("gh_auth", "La clave de GitHub no sirve o venció. Cargá una nueva en Ajustes.");
+    if (st === 403 || st === 404) return ghErr("gh_perm", "La clave de GitHub no tiene permiso sobre " + GH_REPO.split("/")[1] + ": necesita Actions (lectura y escritura) y Contents (solo lectura) en ese repositorio.");
+    if (st === 422) return ghErr("gh_wf", "La tarea de precios de GitHub no acepta corridas a pedido.");
+    return ghErr("gh_other", "GitHub respondió con un error (" + st + "). Probá de nuevo en un rato.");
+  }
+  function gh(path, opts) {
+    opts = opts || {};
+    var h = { Accept: "application/vnd.github+json", Authorization: "Bearer " + W.ghToken, "X-GitHub-Api-Version": "2022-11-28" };
+    if (opts.body) h["content-type"] = "application/json";
+    return fetch("https://api.github.com" + path, { method: opts.method || "GET", headers: h, body: opts.body ? JSON.stringify(opts.body) : undefined, cache: "no-store" })
+      .then(function (r) {
+        if (!r.ok) throw ghStatusErr(r.status);
+        return r.status === 204 ? null : r.json();
+      }, function () { throw ghErr("offline", "Sin conexión: no se pudo hablar con GitHub."); });
+  }
+  var REPO_PATH = "/repos/" + GH_REPO, WF_PATH = REPO_PATH + "/actions/workflows/" + GH_WF;
+  // Prueba la clave: ver la tarea (Actions) y leer el último commit (Contents)
+  W.ghCheck = function () {
+    if (!W.ghToken) return Promise.reject(ghErr("gh_none", "Falta la clave de GitHub."));
+    return gh(WF_PATH).then(function () { return gh(REPO_PATH + "/commits/main"); }).then(function () { return true; });
+  };
+  W.priceRun = null;
+  // Pide a GitHub que baje los precios ya, espera a que termine y lee el archivo nuevo.
+  // onStatus(run) avisa cada cambio de fase: start → queued → running → reading.
+  W.refreshPrices = function (onStatus) {
+    if (!W.ghToken) return Promise.reject(ghErr("gh_none", "Falta la clave de GitHub: cargala en Ajustes."));
+    if (W.priceRun) return W.priceRun.promise;
+    var POLL = (MOCK && MOCK.ghPoll) || 8000, MAXWAIT = 12 * 60000, t0 = Date.now();
+    var run = W.priceRun = { phase: "start", at: new Date().toISOString() };
+    function set(ph, extra) { run.phase = ph; if (extra) Object.assign(run, extra); if (onStatus) { try { onStatus(run); } catch (e) { /* */ } } }
+    function wait(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
+    function runs() { return gh(WF_PATH + "/runs?event=workflow_dispatch&per_page=5").then(function (x) { return (x && x.workflow_runs) || []; }); }
+    function poll() {
+      if (Date.now() - t0 > MAXWAIT) return Promise.reject(ghErr("gh_slow", "GitHub está tardando más de lo normal. Siguen los precios anteriores; probá de nuevo en un rato."));
+      return wait(POLL).then(runs).then(function (rs) {
+        var r = rs.filter(function (x) { return Date.parse(x.created_at) >= t0 - 90e3; })[0];
+        if (!r) { set("queued"); return poll(); }
+        if (r.status !== "completed") { set(r.status === "in_progress" ? "running" : "queued", { url: r.html_url }); return poll(); }
+        if (r.conclusion !== "success") throw ghErr("gh_failed", "La actualización falló en GitHub. Siguen los precios anteriores; probá de nuevo en un rato.", { url: r.html_url });
+        set("reading");
+        return gh(REPO_PATH + "/commits/main").then(function (c) { return W.loadMarket(true, c && c.sha); });
+      });
+    }
+    set("start");
+    // si ya hay una corrida a pedido en marcha (por ejemplo, desde otro dispositivo), se espera esa
+    var p = runs().then(function (rs) {
+      var live = rs.filter(function (x) { return x.status !== "completed" && Date.now() - Date.parse(x.created_at) < 15 * 60000; })[0];
+      if (live) { t0 = Date.parse(live.created_at); set("running", { url: live.html_url }); return poll(); }
+      return gh(WF_PATH + "/dispatches", { method: "POST", body: { ref: "main" } }).then(function () { set("queued"); return poll(); });
+    }).then(function (b) { W.priceRun = null; return b; }, function (e) { W.priceRun = null; throw e; });
+    run.promise = p;
+    return p;
   };
 
   function weekday(d) { var x = new Date(d + "T12:00:00Z").getUTCDay(); return x > 0 && x < 6; }

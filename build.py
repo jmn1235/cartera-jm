@@ -26,7 +26,7 @@ test = ("<!doctype html><html lang=es><head><meta charset=utf-8><meta name=viewp
         "<title>Cartera JM</title><style>" + css + "</style>"
         "<script>" + mock + "</script>"
         "<script>window.CARTERA_CONFIG={root:'',dataRepo:'',analystSchedule:'8:30 y 18:30 de los días hábiles',analystTask:'Cartera JM · Analista'};"
-        "window.__platformMock={firestore:window.__mockDb,root:'',bundle:window.__bundle||null,user:{uid:'u1',email:'jm@example.com'},driveToken:window.__driveToken||null,driveAuthError:window.__driveAuthError||null};"
+        "window.__platformMock={firestore:window.__mockDb,root:'',bundle:window.__bundle||null,user:{uid:'u1',email:'jm@example.com'},driveToken:window.__driveToken||null,driveAuthError:window.__driveAuthError||null,ghPoll:window.__ghPoll||null,bundleAfter:window.__bundleAfter||null};"
         "if(window.__testKey){try{localStorage.setItem('cartera.anthropicKey',window.__testKey)}catch(e){}}</script>"
         "</head><body><div id=\"root\"></div>"
         "<script>" + vend("xlsx.full.min.js") + "</script><script>" + vend("pdf.worker.min.js") + "</script><script>" + vend("pdf.min.js") + "</script>"

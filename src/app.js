@@ -203,7 +203,7 @@
       '<span class="s ' + cls(t.unrealizedUSD) + '">' + fUSD(t.unrealizedUSD, { sign: true, dec: 0 }) + " no realizado (" + fPct(t.unrealizedPct) + ")</span>" : "";
     $("#side-fx").innerHTML = mep ? "MEP " + fNum(mep, 2) + " · " + fDate(c.fx.date) : "Sin dólar MEP cargado";
     var su = $("#side-upd"); if (su) su.innerHTML = updStatus();
-    var tu = $("#top-upd"); if (tu) { var jr = lastJob(); tu.disabled = !!WEB.marketLoading; tu.classList.toggle("spinning", !!WEB.marketLoading); }
+    var tu = $("#top-upd"); if (tu) { var busy = !!(WEB.marketLoading || WEB.priceRun); tu.disabled = busy; tu.classList.toggle("spinning", busy); }
     $("#top-tot").innerHTML = store.state.ops.length ? fUSD(t.totalUSD, { dec: 0 }) + "<small>" + (mep ? "MEP " + fNum(mep, 0) : "sin MEP") + "</small>" : "";
   }
 
@@ -4058,36 +4058,63 @@
     var lim = ANA_TYPES[j.type] ? 30 * 3600e3 : 40 * 60000; // el Analista pasa en horarios fijos
     return Date.now() - new Date(j.requestedAt).getTime() > lim;
   };
+  // Actualizar precios: con clave de GitHub se le pide a GitHub que los baje ya; sin clave, se relee el repositorio
+  var PX_PHASE = { start: "Pidiendo la actualización a GitHub…", queued: "Esperando que GitHub empiece…", running: "GitHub está bajando los precios…", reading: "Leyendo los precios nuevos…" };
+  function pxBusy() { return !!(WEB.marketLoading || WEB.priceRun); }
+  function pxLine() { return WEB.priceRun ? PX_PHASE[WEB.priceRun.phase] || PX_PHASE.start : "Leyendo precios…"; }
+  function pxRunHtml() {
+    return '<div class="t"><b><span class="spin" aria-hidden="true"></span>' + esc(pxLine()) + "</b><span>GitHub baja los precios de BYMA, EE.UU. y el dólar en este momento; tarda unos 3 minutos. Podés seguir usando la app.</span></div>";
+  }
+  function pxStatus() {
+    var el = document.getElementById("px-run"); if (el) el.innerHTML = pxRunHtml();
+    renderChrome();
+  }
   function refreshBtn(cls, size, run) {
-    return '<button type="button" class="' + cls + '" data-act="update-prices"' + (run ? " disabled" : "") + ">" + ICON.refresh.replace("<svg", '<svg width="' + size + '" height="' + size + '" style="stroke:currentColor;fill:none;stroke-width:2"') + (run ? "Leyendo…" : "Actualizar precios") + "</button>";
+    return '<button type="button" class="' + cls + '" data-act="update-prices"' + (run ? " disabled" : "") + ">" + ICON.refresh.replace("<svg", '<svg width="' + size + '" height="' + size + '" style="stroke:currentColor;fill:none;stroke-width:2"') + (run ? (WEB.priceRun ? "Bajando…" : "Leyendo…") : "Actualizar precios") + "</button>";
   }
   updStatus = function () {
     var c = S.calc; if (!c || !store.state.ops.length) return "";
-    var run = !!WEB.marketLoading, when = mktWhen(), miss = c.totals.missingPrice.length;
+    var run = pxBusy(), when = mktWhen(), miss = c.totals.missingPrice.length;
     var priced = c.positions.filter(function (p) { return p.price; });
     var stale = priced.filter(function (p) { return age(p.price.date) > 4; }).length;
-    var line = run ? '<span class="spin" aria-hidden="true"></span>Leyendo precios…' : when ? "Precios del " + when : "Sin precios";
+    var line = run ? '<span class="spin" aria-hidden="true"></span>' + esc(pxLine()) : when ? "Precios del " + when : "Sin precios";
     var warn = [];
     if (WEB.marketErr && !run) warn.push("no se pudo leer el repositorio de precios");
     if (miss) warn.push(miss + " sin precio");
     if (stale) warn.push(stale + " con precio viejo");
     return '<div class="su-row"><span class="su-dot ' + (run ? "run" : warn.length ? "warn" : "ok") + '" aria-hidden="true"></span><button type="button" class="su-txt" data-nav="precios" title="Ver el detalle en Cartera › Precios y dólar">' + line + (warn.length ? "<small>" + esc(warn.join(" · ")) + "</small>" : "") + "</button></div>" + refreshBtn("su-btn", 14, run);
   };
-  updButton = function () { return refreshBtn("btn upd-btn", 16, !!WEB.marketLoading); };
+  updButton = function () { return refreshBtn("btn upd-btn", 16, pxBusy()); };
   updBanner = function (compact) {
+    if (WEB.priceRun) return '<div class="upd run" role="status" id="px-run">' + pxRunHtml() + "</div>";
     if (WEB.marketLoading) return '<div class="upd run" role="status"><div class="t"><b><span class="spin" aria-hidden="true"></span>Leyendo precios del repositorio…</b></div></div>';
     if (WEB.marketErr) return '<div class="upd err"><div class="t"><b>No se pudieron leer los precios</b><span>' + esc(WEB.marketErr) + '. Probá "Actualizar precios" en un rato; mientras tanto podés cargar precios a mano abajo.</span></div></div>';
     if (compact) return "";
     var b = WEB.market || {};
-    return '<div class="upd ok"><div class="t"><b>Precios del repositorio: ' + esc(mktWhen() || "—") + "</b><span>Último cierre o precio en vivo de BYMA (data912), Yahoo Finance para EE.UU. y dólar MEP/CCL de argentinadatos. El repositorio se actualiza solo a las 12:10, 15:10 y 18:10 de los días hábiles; la app vuelve a leerlo cada 15 minutos y con “Actualizar precios”." + (b.errors && b.errors.length ? " Avisos de la última corrida: " + esc(b.errors.slice(0, 3).join(" · ")) + "." : "") + "</span></div></div>";
+    return '<div class="upd ok"><div class="t"><b>Precios del repositorio: ' + esc(mktWhen() || "—") + "</b><span>Último cierre o precio en vivo de BYMA (data912), Yahoo Finance para EE.UU. y dólar MEP/CCL de argentinadatos. El repositorio se actualiza solo a las 12:10, 15:10 y 18:10 de los días hábiles (GitHub suele atrasar esas corridas varias horas); la app vuelve a leerlo cada 15 minutos. " + (WEB.ghToken ? "“Actualizar precios” le pide a GitHub que los baje en el momento (unos 3 minutos)." : "Para que “Actualizar precios” los baje en el momento, cargá la clave de GitHub en Ajustes.") + (b.errors && b.errors.length ? " Avisos de la última corrida: " + esc(b.errors.slice(0, 3).join(" · ")) + "." : "") + "</span></div></div>";
   };
   schedLine = function () { return ""; };
   schedMissedAlert = function () { return ""; };
   syncAutoJob = function () { /* no hay Actualizador en la versión web */ };
   requestUpdate = function () {
+    if (WEB.priceRun) { toast("Ya se están bajando los precios; tarda unos 3 minutos."); return; }
+    var before = (WEB.market || {}).updatedAt;
+    if (WEB.ghToken && WEB.refreshPrices) {
+      var q = WEB.refreshPrices(pxStatus);
+      toast("Le pedí a GitHub que baje los precios; tarda unos 3 minutos. Podés seguir usando la app.");
+      render();
+      q.then(function () { toast("Precios actualizados: " + (mktWhen() || "—") + "."); render(); },
+        function (e) { toast(e && e.message || String(e), true); render(); });
+      return;
+    }
     var p = WEB.loadMarket ? WEB.loadMarket(true) : Promise.reject(new Error("sin repositorio"));
     render();
-    p.then(function () { toast("Precios al día (repositorio: " + (mktWhen() || "—") + ")."); render(); }, function (e) { toast("No se pudieron leer los precios: " + (e && e.message || e), true); render(); });
+    p.then(function () {
+      var now = (WEB.market || {}).updatedAt;
+      if (before && now === before) toast("Todavía no hay precios nuevos en el repositorio (los últimos son del " + (mktWhen() || "—") + "). Para bajarlos en el momento, cargá la clave de GitHub en Ajustes.", true);
+      else toast("Precios actualizados: " + (mktWhen() || "—") + ".");
+      render();
+    }, function (e) { toast("No se pudieron leer los precios: " + (e && e.message || e), true); render(); });
   };
   requestFx = function () { toast("El dólar MEP y CCL vienen solos del repositorio (desde junio de 2023). Para una fecha anterior, cargalo a mano en Cartera › Precios y dólar.", true); };
   requestHistory = function () { toast("El historial viene solo del repositorio. Si un activo nuevo no tiene historial, el Analista lo agrega a la lista en su próxima pasada.", true); };
@@ -4123,9 +4150,19 @@
     h += '<p class="note">La clave se usa solo para la IA dentro de la página (asistente, leer capturas o PDF, resumen del período, seguimiento de tesis y leer la tenencia al conciliar) y se cobra por uso en tu cuenta de Anthropic. Queda guardada <b>solo en este navegador</b>: no va al repositorio ni a Firebase, así que en cada dispositivo la cargás una vez. Para que sea seguro: usá una clave creada solo para esta app, ponele un <b>límite de gasto mensual</b> en console.anthropic.com y borrala (o revocala) si perdés el dispositivo. Los informes y las tesis no la usan: los hace el Analista con tu plan de Claude.</p>';
     h += usagePanel();
     h += '<h3 style="font-size:15px;margin:14px 0 6px">Precios</h3><p class="dim" style="margin:0;font-size:13.5px">Se leen del repositorio público jmn1235/cartera-datos (BYMA por data912, EE.UU. y benchmarks por Yahoo Finance, dólar por argentinadatos), que se actualiza solo a las 12:10, 15:10 y 18:10 de los días hábiles. Última corrida: ' + esc(mktWhen() || "—") + "</p>";
+    h += ghKeyPanel();
     h += '<h3 style="font-size:15px;margin:14px 0 6px">Analista</h3><p class="dim" style="margin:0;font-size:13.5px">Los informes de noticias, los borradores de tesis y las normas impositivas los hace la tarea programada «' + esc(ANA_TASK) + "» de Claude, con tu plan: toma los pedidos a las " + esc(ANA_SCHED) + ". Para no esperar, en Claude abrí la tarea y tocá “Ejecutar ahora”.</p>";
     return h + "</section>";
   };
+  // Clave de GitHub para que “Actualizar precios” baje los precios en el momento (solo en este navegador)
+  function ghKeyPanel() {
+    var hint = WEB.ghHint ? WEB.ghHint() : null, repo = (WEB.ghRepo || "").split("/")[1] || "cartera-datos";
+    var h = '<h3 style="font-size:15px;margin:14px 0 6px">Clave de GitHub (para “Actualizar precios”)</h3>';
+    if (hint) h += '<p style="margin:0 0 8px">Cargada en este navegador: <code>' + esc(hint) + '</code> <button type="button" class="btn sec small" data-act="web-gh-test">Probar</button> <button type="button" class="btn sec small" data-act="web-gh-del">Borrar de este navegador</button></p>';
+    else h += '<form class="row3 keyform" data-form="web-gh" style="align-items:end"><div class="field"><label for="web-gh">Clave (empieza con github_pat_)</label><input type="password" id="web-gh" autocomplete="off" spellcheck="false" placeholder="github_pat_…"></div><div class="field" style="justify-items:start"><span class="lbl-spacer" aria-hidden="true">&nbsp;</span><button type="submit" class="btn">Guardar en este navegador</button></div></form>';
+    h += '<p class="note">Con esta clave, “Actualizar precios” le pide a GitHub que baje los precios en ese momento (tarda unos 3 minutos) en vez de esperar las corridas programadas, que GitHub suele atrasar varias horas. Creala en github.com › Settings › Developer settings › Personal access tokens › <b>Fine-grained tokens</b>, solo para el repositorio <b>' + esc(repo) + '</b>, con permisos <b>Actions: lectura y escritura</b> y <b>Contents: solo lectura</b>. Queda guardada <b>solo en este navegador</b> (no va al repositorio ni a Firebase): cargala una vez en cada dispositivo y revocala en GitHub si perdés uno.</p>';
+    return h;
+  }
   // Uso de la clave en este navegador (tokens por mes y modelo; el costo exacto está en console.anthropic.com)
   var MODEL_NAME = { "claude-haiku-5-5": "Haiku (rápido)", "claude-sonnet-5-5": "Sonnet (normal)", "claude-opus-5-5": "Opus (complejo)" };
   function fTok(n) { return n >= 1e6 ? fNum(n / 1e6, 1) + " M" : n >= 1e3 ? fNum(n / 1e3, 0) + " mil" : fNum(n, 0); }
@@ -4149,7 +4186,20 @@
     if (a === "web-signout" && WEB.signOut) WEB.signOut();
     if (a === "web-usage-clear" && WEB.clearUsage) { WEB.clearUsage(); render(); }
     if (a === "web-key-del") { WEB.setKey(""); AI.sample = null; toast("Clave borrada de este navegador"); render(); }
+    if (a === "web-gh-del") { WEB.setGhToken(""); toast("Clave de GitHub borrada de este navegador"); render(); }
+    if (a === "web-gh-test") WEB.ghCheck().then(function () { toast("La clave de GitHub funciona."); }, function (e) { toast(e.message, true); });
   });
+  document.addEventListener("submit", function (e) {
+    if (!e.target.matches || !e.target.matches('[data-form="web-gh"]')) return;
+    e.preventDefault();
+    var v = (($("#web-gh") || {}).value || "").trim();
+    if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(v)) return toast("Eso no parece una clave de GitHub (empieza con github_pat_).", true);
+    WEB.setGhToken(v); render();
+    WEB.ghCheck().then(function () { toast("Clave de GitHub guardada y probada."); }, function (er) {
+      if (er.code === "gh_auth" || er.code === "gh_perm") { WEB.setGhToken(""); render(); toast(er.message + " No se guardó.", true); }
+      else toast("Clave guardada, pero no se pudo probar: " + er.message, true);
+    });
+  }, true);
   document.addEventListener("submit", function (e) {
     if (!e.target.matches || !e.target.matches('[data-form="web-key"]')) return;
     e.preventDefault();
