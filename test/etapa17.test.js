@@ -106,8 +106,9 @@ test("Venta relativa: ritmo anual con mínimo acumulado; el disparo se mueve con
   // superado: meta 5 %/año al año → max(1,05; 1,15) = 1,15 → 621; 604,8 está a < 10 % → cerca
   r = E.thesisLevels(st, sellRel(5, REF), { today: "2027-09-01" }).levels[0];
   close(r.p, 621, 1e-9); assert.equal(r.state, "cerca");
-  r = E.thesisLevels(st, sellRel(2, { date: "2026-09-01", p: 400, m: 700 }), { today: "2027-09-01" }).levels[0];
-  close(r.p, 400 * 1.08 * 1.15, 1e-9); assert.equal(r.state, "superado");
+  const stUp = relState(); stUp.origin.BRKB.series["2027-09-01"] = { p: 700 };
+  r = E.thesisLevels(stUp, sellRel(2, REF), { today: "2027-09-01" }).levels[0];
+  close(r.p, 500 * 1.08 * 1.15, 1e-9); assert.equal(r.state, "superado");
 });
 
 test("Compra relativa: caída acumulada contra el índice, sin anualizar", () => {
@@ -143,4 +144,19 @@ test("Índice propio del activo, punto de partida y recorrido para el gráfico",
   close(path[0].p, 575, 1e-9); close(path[2].p, 500 * 1.08 * Math.pow(1.25, 365 / 365.25), 1e-9);
   // precio fijo: línea recta
   assert.deepEqual(E.levelPath(relState(), "BRKB", { p: 560 }, "sell", "2026-01-01", "2027-01-01"), [{ date: "2026-01-01", p: 560 }, { date: "2027-01-01", p: 560 }]);
+});
+
+test("Punto de partida: la fecha manda y los precios se releen de las series (un split no es una caída)", () => {
+  const st = relState();
+  // split 2×1 del activo después de fijar el nivel: la serie ajustada divide toda la historia por 2
+  Object.keys(st.origin.BRKB.series).forEach((d) => { st.origin.BRKB.series[d] = { p: st.origin.BRKB.series[d].p / 2 }; });
+  const r = E.thesisLevels(st, sellRel(25, REF), { today: "2027-09-01" });   // REF guardado con p: 500 (sin ajustar)
+  close(r.levels[0].p, 250 * 1.08 * Math.pow(1.25, 365 / 365.25), 1e-9);     // usa 250 (ajustado), no 500
+  close(r.rel.rel, 0.12, 1e-9);                                               // el movimiento contra el mercado no cambia
+  // sin punto de partida guardado: se usa la fecha de la tesis
+  const r2 = E.thesisLevels(relState(), { assetId: "BRKB", date: "2026-09-01", levels: { buy: [{ mode: "rel", pct: -20 }] } }, { today: "2027-03-01" });
+  close(r2.levels[0].p, 500 * 0.9 * 0.8, 1e-9);
+  // la línea del gráfico también usa el punto resuelto
+  const path = E.levelPath(relState(), "BRKB", { mode: "rel", pct: -20 }, "buy", "2026-01-01", "2027-03-01", { thesisDate: "2026-09-01" });
+  close(path[path.length - 1].p, 360, 1e-9);
 });

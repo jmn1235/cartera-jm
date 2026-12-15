@@ -1107,6 +1107,16 @@
     return { date: last.date, p: last.p, m: m.p, sym: sym };
   }
   function levelMode(l) { return l && l.mode === "rel" ? "rel" : "precio"; }
+  // Punto de partida resuelto: la FECHA manda; precio del activo y del índice se releen de las series (que vienen ajustadas por
+  // splits y cambios de ratio), así un split posterior no se confunde con una caída. Lo guardado queda solo como respaldo.
+  // Sin punto de partida guardado se usa la fecha de la tesis.
+  function resolveRef(state, id, l, tDate, vs) {
+    var saved = l && l.ref, date = (saved && saved.date) || tDate; if (!date) return saved || null;
+    var sym = (saved && saved.sym) || benchSym(state, id);
+    var p0 = priceAt((vs || viewSeries(state, id)).series, date), m0 = priceAt(benchSer(state, sym), date);
+    if (p0 && m0 && daysBetween(p0.date, date) <= 7 && daysBetween(m0.date, date) <= 7) return { date: date, p: p0.p, m: m0.p, sym: sym };
+    return saved && saved.p > 0 && saved.m > 0 ? saved : null;
+  }
   // Precio que dispara un nivel relativo en la fecha d (con el índice de esa fecha). null si falta algún dato.
   function relTrigger(l, side, mD, d, minRel) {
     var ref = l.ref; if (!ref || !(ref.p > 0) || !(ref.m > 0) || !(mD > 0)) return null;
@@ -1130,11 +1140,12 @@
         var r = { side: side, idx: i, mode: mode, kind: side === "buy" ? "compra" : (l.kind || "venta"), horizon: l.horizon || "", note: l.note || "", price: last ? last.p : null, date: last ? last.date : null, state: null, gap: null, p: null };
         if (mode === "rel") {
           var v = side === "buy" ? num(l.pct) : num(l.rate); if (!isNum(v) || (side === "buy" ? v >= 0 : v <= 0)) return;
-          r.pct = side === "buy" ? v : null; r.rate = side === "sell" ? v : null; r.ref = l.ref || null; r.sym = (l.ref && l.ref.sym) || sym;
-          if (!firstRef && l.ref) firstRef = l.ref;
+          r.pct = side === "buy" ? v : null; r.rate = side === "sell" ? v : null;
+          var rf = resolveRef(state, t.assetId, l, t.date, vs); r.ref = rf; r.sym = (rf && rf.sym) || sym;
+          if (!firstRef && rf) firstRef = rf;
           var mL = last ? (r.sym === sym ? mNow : priceAt(benchSer(state, r.sym), last.date)) : null;
           if (mL && daysBetween(mL.date, last.date) > 7) mL = null;
-          if (last && mL) r.p = relTrigger(l, side, mL.p, last.date, minRel);
+          if (last && mL && rf) r.p = relTrigger(Object.assign({}, l, { ref: rf }), side, mL.p, last.date, minRel);
         } else {
           var lp = num(l.p); if (!(lp > 0)) return; r.p = lp;
         }
@@ -1160,10 +1171,11 @@
   function levelPath(state, id, l, side, from, to, opts) {
     var minRel = opts && isNum(opts.minRel) ? opts.minRel : 0.15;
     if (levelMode(l) !== "rel") { var lp = num(l && l.p); return lp > 0 ? [{ date: from, p: lp }, { date: to, p: lp }] : []; }
-    if (!l.ref) return [];
-    var bser = benchSer(state, (l.ref && l.ref.sym) || benchSym(state, id)), d0 = from > l.ref.date ? from : l.ref.date;
+    var rf = resolveRef(state, id, l, opts && opts.thesisDate); if (!rf) return [];
+    var lr = Object.assign({}, l, { ref: rf });
+    var bser = benchSer(state, rf.sym || benchSym(state, id)), d0 = from > rf.date ? from : rf.date;
     return Object.keys(bser).filter(function (d) { return d >= d0 && d <= to; }).sort().map(function (d) {
-      var m = bser[d], mv = m && typeof m === "object" ? m.p : m; return { date: d, p: relTrigger(l, side, mv, d, minRel) };
+      var m = bser[d], mv = m && typeof m === "object" ? m.p : m; return { date: d, p: relTrigger(lr, side, mv, d, minRel) };
     }).filter(function (x) { return x.p > 0; });
   }
   // Tesis que manda por activo: la vigente; si no hay, el borrador más nuevo. Cerradas y reemplazadas no cuentan.
@@ -1487,7 +1499,7 @@
     addDays: addDays, addMonths: addMonths, REF_KEYS: REF_KEYS, REF_LABEL: REF_LABEL, REF_SHORT: REF_SHORT, refDates: refDates,
     priceNear: priceNear, priceInMep: priceInMep, variation: variation, variations: variations, opFlowUSD: opFlowUSD,
     EM_BLOCK: EM_BLOCK, EM_SUB_AR: EM_SUB_AR, EM_SUB_GL: EM_SUB_GL, emSubOf: emSubOf, normBlock: normBlock,
-    valueAt: valueAt, periodReturn: periodReturn, qualityCheck: qualityCheck, qualityAll: qualityAll, findDuplicate: findDuplicate, priceChangeSince: priceChangeSince, spikeDates: spikeDates, ratioFactorAt: ratioFactorAt, cleanSeries: cleanSeries, viewSeries: viewSeries, variationView: variationView, viewChangeSince: viewChangeSince, opViewPrice: opViewPrice, thesisLevels: thesisLevels, levelRef: levelRef, levelPath: levelPath, activeTheses: activeTheses, thesisAlerts: thesisAlerts, holdingDays: holdingDays, simpleAnnual: simpleAnnual, periodFlows: periodFlows, IPS_CEILINGS: IPS_CEILINGS, IPS_SOURCE: IPS_SOURCE, ipsBlockOf: ipsBlockOf, ipsCheck: ipsCheck, simulateMoves: simulateMoves, annualReport: annualReport, ceilingLabel: ceilingLabel, bondFlows: bondFlows, residualFactor: residualFactor, maturity: maturity, bondYield: bondYield, expectedPayments: expectedPayments, missingCollections: missingCollections, seriesReturn: seriesReturn, benchReturns: benchReturns, IPS_BENCH: IPS_BENCH, evolution: evolution, evolutionDaily: evolutionDaily, periodSummary: periodSummary, evolutionStats: evolutionStats, historyPlan: historyPlan, weekFriday: weekFriday, SCHED_TZ: SCHED_TZ, DOW_NAMES: DOW_NAMES, parseHHMM: parseHHMM, schedValid: schedValid, schedCron: schedCron, schedOccurrences: schedOccurrences, schedNext: schedNext, schedPrev: schedPrev, schedLabel: schedLabel, schedMissed: schedMissed
+    valueAt: valueAt, periodReturn: periodReturn, qualityCheck: qualityCheck, qualityAll: qualityAll, findDuplicate: findDuplicate, priceChangeSince: priceChangeSince, spikeDates: spikeDates, ratioFactorAt: ratioFactorAt, cleanSeries: cleanSeries, viewSeries: viewSeries, variationView: variationView, viewChangeSince: viewChangeSince, opViewPrice: opViewPrice, thesisLevels: thesisLevels, levelRef: levelRef, resolveRef: resolveRef, levelPath: levelPath, activeTheses: activeTheses, thesisAlerts: thesisAlerts, holdingDays: holdingDays, simpleAnnual: simpleAnnual, periodFlows: periodFlows, IPS_CEILINGS: IPS_CEILINGS, IPS_SOURCE: IPS_SOURCE, ipsBlockOf: ipsBlockOf, ipsCheck: ipsCheck, simulateMoves: simulateMoves, annualReport: annualReport, ceilingLabel: ceilingLabel, bondFlows: bondFlows, residualFactor: residualFactor, maturity: maturity, bondYield: bondYield, expectedPayments: expectedPayments, missingCollections: missingCollections, seriesReturn: seriesReturn, benchReturns: benchReturns, IPS_BENCH: IPS_BENCH, evolution: evolution, evolutionDaily: evolutionDaily, periodSummary: periodSummary, evolutionStats: evolutionStats, historyPlan: historyPlan, weekFriday: weekFriday, SCHED_TZ: SCHED_TZ, DOW_NAMES: DOW_NAMES, parseHHMM: parseHHMM, schedValid: schedValid, schedCron: schedCron, schedOccurrences: schedOccurrences, schedNext: schedNext, schedPrev: schedPrev, schedLabel: schedLabel, schedMissed: schedMissed
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Engine = api;

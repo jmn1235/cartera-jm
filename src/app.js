@@ -1924,7 +1924,7 @@
       if (th && th.levels) {
         [["buy", th.levels.buy || []], ["sell", th.levels.sell || []]].forEach(function (pr) {
           pr[1].forEach(function (l, i) {
-            var path = l ? E.levelPath(store.state, id, l, pr[0], d0, dN, { minRel: minRelPct() }) : [];
+            var path = l ? E.levelPath(store.state, id, l, pr[0], d0, dN, { minRel: minRelPct(), thesisDate: th.date }) : [];
             if (!path.length) return;
             var k = (pr[0] === "buy" ? "lb" : "ls") + i, nm = pr[0] === "buy" ? "Compra (tesis)" : l.kind === "parcial" ? "Venta parcial (tesis)" : l.kind === "alerta" ? "Alerta (tesis)" : "Venta (tesis)";
             lvl.push({ k: k, path: path, label: nm, color: pr[0] === "buy" ? "var(--up)" : "var(--dn)" });
@@ -3296,7 +3296,7 @@
   // Al dejar una tesis vigente, la vigente anterior del mismo activo pasa a "reemplazada".
   function saveThesisWithStatus(t) {
     var p = Promise.resolve();
-    if (t.status === "vigente") thesesOf(t.assetId).filter(function (x) { return x.status === "vigente" && x.id !== t.id; }).forEach(function (x) { var y = Object.assign({}, x, { status: "reemplazada", replacedAt: today() }); p = p.then(function () { return store.saveThesis(y); }); });
+    if (t.status === "vigente") thesesOf(t.assetId).filter(function (x) { return (x.status === "vigente" || (x.status === "borrador" && (x.date || "") <= (t.date || ""))) && x.id !== t.id; }).forEach(function (x) { var y = Object.assign({}, x, { status: "reemplazada", replacedAt: today() }); p = p.then(function () { return store.saveThesis(y); }); });
     return p.then(function () { return store.saveThesis(t); });
   }
   function confirmThesis(id) {
