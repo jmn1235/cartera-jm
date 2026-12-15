@@ -64,3 +64,83 @@ test("Alertas: una tesis por activo (vigente antes que borrador; cerradas no) y 
   assert.deepEqual(al.map((a) => [a.assetId, a.side, a.state]), [["NVDA", "buy", "zona"], ["BRKB", "sell", "cerca"]]);
   assert.equal(al[1].thesisId, "t-brkb"); assert.equal(al[1].unit, "origen"); assert.equal(al[1].sym, "BRK-B");
 });
+
+// ---------- Etapa 17.1: niveles relativos al mercado (S&P 500 por defecto) ----------
+const relState = () => {
+  const st = state();
+  // SPY: 700 el 01/09/2026, 756 el 01/09/2027 (+8 %), 630 el 01/03/2027 (−10 %)
+  st.px = { SPY: { "2026-09-01": { p: 700 }, "2027-03-01": { p: 630 }, "2027-09-01": { p: 756 }, "2028-09-01": { p: 756 } }, SMH: { "2026-09-01": { p: 300 }, "2027-09-01": { p: 450 } } };
+  st.origin.BRKB.series = { "2026-09-01": { p: 500 }, "2027-03-01": { p: 504 }, "2027-09-01": { p: 604.8 }, "2028-09-01": { p: 650 } };
+  return st;
+};
+const sellRel = (rate, ref) => ({ assetId: "BRKB", levels: { sell: [{ mode: "rel", rate, kind: "venta", ref }] } });
+const REF = { date: "2026-09-01", p: 500, m: 700, sym: "SPY" };
+
+test("Contra el mercado es multiplicativo: (1 + activo) ÷ (1 + índice) − 1", () => {
+  const st = relState();
+  // al 01/09/2027: activo +20,96 %, S&P +8 % → +12 % contra el mercado
+  const r = E.thesisLevels(st, sellRel(25, REF), { today: "2027-09-01" });
+  close(r.rel.asset, 0.2096, 1e-9); close(r.rel.market, 0.08, 1e-9); close(r.rel.rel, 0.12, 1e-9);
+  // con el mercado −10 %, alcanza +0,8 % para estar +12 % arriba
+  const st2 = relState(); st2.origin.BRKB.series["2027-03-01"] = { p: 504 };
+  const r2 = E.thesisLevels(st2, sellRel(25, REF), { today: "2027-03-01" });
+  close(r2.rel.rel, (504 / 500) / 0.9 - 1, 1e-9); close(r2.rel.rel, 0.12, 1e-9);
+});
+
+test("Venta relativa: ritmo anual con mínimo acumulado; el disparo se mueve con el índice y con el tiempo", () => {
+  const st = relState();
+  // 1 año (365 días), meta 25 %/año: disparo ≈ 500 × 1,08 × 1,25 = 675 (el mínimo de 15 % no manda)
+  const Y1 = 365 / 365.25, T1 = 500 * 1.08 * Math.pow(1.25, Y1);
+  let r = E.thesisLevels(st, sellRel(25, REF), { today: "2027-09-01" }).levels[0];
+  close(r.p, T1, 1e-9); close(r.p, 675, 0.2); assert.equal(r.state, null); close(r.gap, (T1 - 604.8) / 604.8, 1e-12);
+  // 6 meses, meta 25 %/año: (1,25)^0,5 = 1,118 < 1,15 → manda el mínimo: 500 × 0,9 × 1,15 = 517,5
+  r = E.thesisLevels(st, sellRel(25, REF), { today: "2027-03-01" }).levels[0];
+  close(r.p, 517.5, 1e-9); assert.equal(r.state, "cerca");      // 504 ≥ 517,5 × 0,9
+  // mínimo configurable: 5 % → 500 × 0,9 × 1,25^0,4955 (días/365,25)
+  const yrs = 181 / 365.25;
+  r = E.thesisLevels(st, sellRel(25, REF), { today: "2027-03-01", minRel: 0.05 }).levels[0];
+  close(r.p, 500 * 0.9 * Math.pow(1.25, yrs), 1e-9);
+  // 2 años: la meta sigue al mismo ritmo (1,25² = 1,5625) → 500 × 1,08 × 1,5625
+  r = E.thesisLevels(st, sellRel(25, REF), { today: "2028-09-01" }).levels[0];
+  close(r.p, 500 * 1.08 * Math.pow(1.25, 731 / 365.25), 1e-9); assert.equal(r.state, null);
+  // superado: meta 5 %/año al año → max(1,05; 1,15) = 1,15 → 621; 604,8 está a < 10 % → cerca
+  r = E.thesisLevels(st, sellRel(5, REF), { today: "2027-09-01" }).levels[0];
+  close(r.p, 621, 1e-9); assert.equal(r.state, "cerca");
+  r = E.thesisLevels(st, sellRel(2, { date: "2026-09-01", p: 400, m: 700 }), { today: "2027-09-01" }).levels[0];
+  close(r.p, 400 * 1.08 * 1.15, 1e-9); assert.equal(r.state, "superado");
+});
+
+test("Compra relativa: caída acumulada contra el índice, sin anualizar", () => {
+  const st = relState();
+  const t = { assetId: "BRKB", levels: { buy: [{ mode: "rel", pct: -20, ref: REF }] } };
+  // al 01/03/2027 el índice cayó 10 %: disparo 500 × 0,9 × 0,8 = 360
+  let r = E.thesisLevels(st, t, { today: "2027-03-01" }).levels[0];
+  close(r.p, 360, 1e-9); assert.equal(r.state, null);
+  const st2 = relState(); st2.origin.BRKB.series["2027-03-01"] = { p: 380 };
+  r = E.thesisLevels(st2, t, { today: "2027-03-01" }).levels[0];
+  assert.equal(r.state, "cerca");                                 // 380 ≤ 360 × 1,1
+  const st3 = relState(); st3.origin.BRKB.series["2027-03-01"] = { p: 350 };
+  assert.equal(E.thesisLevels(st3, t, { today: "2027-03-01" }).levels[0].state, "zona");
+  // porcentaje de compra positivo o venta ≤ 0: se ignoran
+  assert.equal(E.thesisLevels(st, { assetId: "BRKB", levels: { buy: [{ mode: "rel", pct: 10, ref: REF }], sell: [{ mode: "rel", rate: 0, ref: REF }] } }, {}).levels.length, 0);
+});
+
+test("Índice propio del activo, punto de partida y recorrido para el gráfico", () => {
+  const st = relState(); st.assets.BRKB.benchmark = "SMH";
+  const ref = E.levelRef(st, "BRKB", "2026-09-01");
+  assert.deepEqual(ref, { date: "2026-09-01", p: 500, m: 300, sym: "SMH" });
+  const r = E.thesisLevels(st, sellRel(10, ref), { today: "2027-09-01" });
+  assert.equal(r.bench, "SMH"); close(r.levels[0].p, 500 * 1.5 * 1.15, 1e-9);   // SMH +50 %: el disparo sube con su índice
+  close(r.rel.rel, 1.2096 / 1.5 - 1, 1e-9);
+  // sin dato del índice: no hay disparo ni alerta
+  const st2 = relState(); delete st2.px;
+  const r2 = E.thesisLevels(st2, sellRel(10, REF), { today: "2027-09-01" }).levels[0];
+  assert.equal(r2.p, null); assert.equal(r2.state, null);
+  assert.equal(E.levelRef(st2, "BRKB", "2027-09-01"), null);
+  // recorrido: una fecha por cada dato del índice desde el punto de partida
+  const path = E.levelPath(relState(), "BRKB", { mode: "rel", rate: 25, ref: REF }, "sell", "2026-01-01", "2027-09-01", { minRel: 0.15 });
+  assert.deepEqual(path.map((x) => x.date), ["2026-09-01", "2027-03-01", "2027-09-01"]);
+  close(path[0].p, 575, 1e-9); close(path[2].p, 500 * 1.08 * Math.pow(1.25, 365 / 365.25), 1e-9);
+  // precio fijo: línea recta
+  assert.deepEqual(E.levelPath(relState(), "BRKB", { p: 560 }, "sell", "2026-01-01", "2027-01-01"), [{ date: "2026-01-01", p: 560 }, { date: "2027-01-01", p: 560 }]);
+});

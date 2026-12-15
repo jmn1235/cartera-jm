@@ -23,7 +23,7 @@
 
   function Store() {
     this.db = null;
-    this.state = { assets: {}, ops: [], prices: {}, priceMeta: {}, fx: {}, bench: {}, jobs: [], worker: null, backup: {}, settings: DEFAULT_SETTINGS, audit: [], reports: [], theses: {}, reviews: {}, summaries: {} };
+    this.state = { assets: {}, ops: [], prices: {}, priceMeta: {}, fx: {}, bench: {}, px: {}, jobs: [], worker: null, backup: {}, settings: DEFAULT_SETTINGS, audit: [], reports: [], theses: {}, reviews: {}, summaries: {} };
     this.ready = { assets: false, ops: false, prices: false, fx: false, settings: false };
     this.listeners = [];
     this.error = null;
@@ -68,6 +68,11 @@
       self.state.prices = m; self.state.priceMeta = meta; self.state.origin = org; self.state.adj = adj; self.ready.prices = true; self._emit();
     }, onErr("prices"));
 
+    db.collection("px").onSnapshot(function (q) {
+      var m = {};
+      q.docs.forEach(function (d) { var x = d.data(); m[d.id] = (x && x.series) || {}; });
+      self.state.px = m; self._emit();
+    }, function () { /* sin precios de índices */ });
     db.collection("bench").onSnapshot(function (q) {
       var m = {};
       q.docs.forEach(function (d) { var x = d.data(); m[d.id] = (x && x.series) || {}; });

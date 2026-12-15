@@ -271,7 +271,22 @@
       var u2 = onMarket(emit);
       return function () { u1(); u2(); };
     }
-    var VIRTUAL = { prices: virtualPrices, fx: virtualFx, bench: virtualBench };
+    // Precios de origen (Yahoo, sin dividendos) de cualquier símbolo del repositorio: índice de referencia de las tesis (SPY, SMH…)
+    function virtualPx(cb) {
+      var cache = null, at = null;
+      function emit() {
+        var px = (W.market && W.market.px) || {};
+        if (cache && at === px) return cb(cache);
+        at = px;
+        cache = snapQuery(Object.keys(px).sort().map(function (sym) {
+          var ser = {}, raw = px[sym] || {}; Object.keys(raw).forEach(function (d) { var v = raw[d]; ser[d] = { p: v && typeof v === "object" ? v.p : v }; });
+          return snapDoc(sym, { series: ser });
+        }));
+        cb(cache);
+      }
+      return onMarket(emit);
+    }
+    var VIRTUAL = { prices: virtualPrices, fx: virtualFx, bench: virtualBench, px: virtualPx };
 
     return {
       // Todo lo que hay en Firestore de esas colecciones (sin los precios del repositorio): { colección: { id: datos } }
