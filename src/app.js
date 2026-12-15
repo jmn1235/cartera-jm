@@ -1089,7 +1089,7 @@
     ["rentafija", "Renta fija", "Bonos, ONs y letras: TIR al último precio, vencimiento, capital que queda sin amortizar y cobros de los próximos 12 meses. Pegá una vez el flujo de fondos de cada bono (desde el broker o bonistas) y la app avisa los cupones o amortizaciones que debieron cobrarse y no cargaste."],
     ["asistente", "Asistente", "Preguntale a Claude sobre tu cartera. Responde solo con números que calcula la app (tiene herramientas para buscar operaciones, rendimientos, renta fija, IPS, noticias y tesis), no recomienda comprar ni vender y no reemplaza a un asesor."],
     ["informes", "Informes", "Noticias y contexto macro con fuente y fecha, armados por la tarea Analista: catalizador de cada activo, lo más importante para tu cartera, macro de EE.UU. y Argentina, renta fija y agenda. Cada afirmación tiene su cita numerada. Tarda unos 5 a 10 minutos."],
-    ["diario", "Tesis de activos", "La tesis de cada activo (por qué lo compraste, la idea en 2 o 3 líneas, qué la reafirma, qué la invalida, el plazo y tus niveles de compra y de venta) y las revisiones post-venta. Los niveles se miden contra el mercado (S&P 500 o el índice que elijas en el activo): la compra como una caída mayor que la del índice y la venta como un rendimiento anual por encima del índice, con un mínimo; también se puede poner un precio fijo. «Seguimiento de activos» muestra en una barra dónde está cada activo entre su piso de compra y su techo de venta, e Inicio te avisa cuando el precio se acerca. Podés escribir una tesis o pedir un borrador al Analista: trae valuación Graham y DCF de owner earnings por separado, los tres scores (Buffett, Graham y Lynch, de 1 a 5, nunca promediados), el caso a favor y en contra y condiciones de revisión. Queda como borrador hasta que lo confirmás."],
+    ["diario", "Tesis de activos", "La tesis de cada activo (por qué lo compraste, la idea en 2 o 3 líneas, qué la reafirma, qué la invalida, el plazo y tus niveles de compra y de venta) y las revisiones post-venta. Los niveles se miden contra el mercado (S&P 500 o el índice que elijas en el activo): la compra como una caída mayor que la del índice y la venta como un rendimiento anual por encima del índice, con un mínimo; también se puede poner un precio fijo. «Seguimiento de activos» muestra en una barra dónde está cada activo entre su piso de compra y su techo de venta, e Inicio te avisa cuando el precio se acerca. Arriba de la lista hay un buscador por ticker o nombre (Enter abre el primer resultado) y filtros por categoría y estado. Podés escribir una tesis o pedir un borrador al Analista: trae valuación Graham y DCF de owner earnings por separado, los tres scores (Buffett, Graham y Lynch, de 1 a 5, nunca promediados), el caso a favor y en contra y condiciones de revisión. Queda como borrador hasta que lo confirmás."],
     ["ips", "IPS y simulador", "Los 13 techos de tu IPS (máximos independientes por categoría Lynch y bloque, más bonos, efectivo y oro) contra los pesos actuales, con el margen en dólares. El simulador prueba compras, ventas o caídas de precio sin tocar tu cartera y muestra cómo quedarían los techos."],
     ["impuestos", "Impuestos", "Ordena los datos del año para declarar: tenencias al 31/12, dividendos y rentas, ventas con su costo y gastos, exportables a Excel. No calcula impuestos. El dólar comprador del BNA al cierre lo cargás vos, y podés pedirle al Analista un resumen de las normas vigentes para revisar con tu contador."],
     ["operaciones", "Operaciones", "El libro de todo lo que cargaste: es la fuente de verdad de todos los cálculos. Se puede buscar, filtrar, editar y borrar (todo queda en el historial de cambios). Las marcadas “para revisar” tienen un aviso del control de calidad (precio lejos del cierre, dólar distinto al registrado, comisión alta o posible duplicado): si están bien, tocá “Está bien”."],
@@ -3019,18 +3019,18 @@
   }
   // Seguimiento de activos: una barra por activo entre su piso de compra y su techo de venta (los precios que hoy disparan cada nivel)
   function segRows() {
-    var st = store.state, act = E.activeTheses(st.theses || {}), rows = [], none = [];
+    var st = store.state, act = E.activeTheses(st.theses || {}), rows = [], none = [], noneId = {};
     Object.keys(act).forEach(function (id) {
       var t = act[id], r = E.thesisLevels(st, t, lvOpts());
       var buys = r.levels.filter(function (l) { return l.side === "buy" && l.p > 0; }), sells = r.levels.filter(function (l) { return l.side === "sell" && l.p > 0; });
-      if (!buys.length && !sells.length) { none.push(id); return; }
+      if (!buys.length && !sells.length) { none.push(id); noneId[id] = t.id; return; }
       var fl = buys.length ? buys.reduce(function (a, b) { return b.p > a.p ? b : a; }) : null, ce = sells.length ? sells.reduce(function (a, b) { return b.p < a.p ? b : a; }) : null;
       var gaps = r.levels.filter(function (l) { return isNum(l.gap); }).map(function (l) { return l.gap; });
       rows.push({ id: id, t: t, r: r, floor: fl, ceil: ce, state: r.levels.some(function (l) { return l.state && l.state !== "cerca"; }) ? 0 : r.levels.some(function (l) { return l.state; }) ? 1 : 2, gap: gaps.length ? Math.min.apply(null, gaps) : 9,
         nearBuy: buys.some(function (l) { return l.state; }), nearSell: sells.some(function (l) { return l.state; }) });
     });
     rows.sort(function (a, b) { return a.state - b.state || a.gap - b.gap || (a.id < b.id ? -1 : 1); });
-    return { rows: rows, none: none.sort() };
+    return { rows: rows, none: none.sort(), noneId: noneId };
   }
   function segBar(x) {
     var P = x.r.price ? x.r.price.p : null, m = alertMargin();
@@ -3043,12 +3043,41 @@
     var lbl = (x.floor ? "a " + fNum(x.floor.gap * 100, 1) + "% de la compra" : "sin nivel de compra") + " y " + (x.ceil ? "a " + fNum(x.ceil.gap * 100, 1) + "% de la venta" : "sin nivel de venta");
     return '<div class="sgbar" role="img" aria-label="' + esc("Precio " + lbl) + '">' + zB + zS + '<b class="mk' + (out ? " out" : "") + '" style="left:' + (pm * 100).toFixed(1) + '%"></b></div>';
   }
+  // Buscador y filtros de Tesis de activos (los mismos para el seguimiento y para la lista de tesis)
+  function thFilter() { return S.ui.thF || (S.ui.thF = { q: "", lynch: "", status: "" }); }
+  function thNorm(x) { return String(x || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim(); }
+  // Orden del resultado: 0 ticker exacto, 1 empieza el ticker, 2 empieza una palabra del nombre, 3 aparece adentro (desde 3 letras); -1 no coincide
+  function thRank(id) {
+    var q = thNorm(thFilter().q), a = store.state.assets[id] || {}; if (!q) return 0;
+    var tk = [id, a.underlying].map(thNorm).filter(Boolean), nm = thNorm(a.name);
+    if (tk.indexOf(q) >= 0) return 0;
+    if (tk.some(function (x) { return x.indexOf(q) === 0; })) return 1;
+    if ((" " + nm).indexOf(" " + q) >= 0) return 2;
+    return q.length >= 3 && tk.concat(nm).some(function (x) { return x.indexOf(q) >= 0; }) ? 3 : -1;
+  }
+  function thPass(id) { var f = thFilter(), l = (store.state.assets[id] || {}).lynch || ""; return thRank(id) >= 0 && (!f.lynch || (f.lynch === "__sin" ? !l : l === f.lynch)); }
+  function thPick(rows, idOf) { return rows.filter(function (x) { return thPass(idOf(x)); }).map(function (x, i) { return [x, thRank(idOf(x)), i]; }).sort(function (a, b) { return a[1] - b[1] || a[2] - b[2]; }).map(function (x) { return x[0]; }); }
+  function thFiltered() { var f = thFilter(); return !!(thNorm(f.q) || f.lynch || (f.status && S.ui.diarioTab === "tesis")); }
+  function thTools(ids, shown, total, withStatus) {
+    var f = thFilter(), cats = {}, opt = function (v, t, cur) { return '<option value="' + esc(v) + '"' + (cur === v ? " selected" : "") + ">" + esc(t) + "</option>"; };
+    ids.forEach(function (id) { cats[(store.state.assets[id] || {}).lynch || "__sin"] = 1; });
+    if (f.lynch) cats[f.lynch] = 1;
+    return '<div class="toolbar thtools" role="search"><input type="search" id="tf-q" autocomplete="off" spellcheck="false" placeholder="Buscar activo: ticker o nombre" aria-label="Buscar activo por ticker o nombre" value="' + esc(f.q) + '">' +
+      '<select id="tf-lynch" aria-label="Filtrar por categoría">' + opt("", "Todas las categorías", f.lynch) + Object.keys(cats).sort().map(function (c) { return opt(c, c === "__sin" ? "Sin categoría" : c, f.lynch); }).join("") + "</select>" +
+      (withStatus ? '<select id="tf-status" aria-label="Filtrar por estado">' + [["", "Todos los estados"], ["borrador", "Borradores"], ["vigente", "Vigentes"], ["cerrada", "Cerradas"], ["reemplazada", "Reemplazadas"]].map(function (o) { return opt(o[0], o[1], f.status); }).join("") + "</select>" : "") +
+      '<span class="dim thcount" role="status">' + (shown === total ? total : shown + " de " + total) + (withStatus ? " tesis" : total === 1 ? " activo" : " activos") + "</span>" +
+      (thFiltered() ? '<button type="button" class="linkbtn" data-act="th-clear">Limpiar</button>' : "") + "</div>";
+  }
+  function thEmpty() { var q = thFilter().q.trim(); return '<p class="dim thnone">' + (q ? "Ningún activo coincide con «" + esc(q) + "»" : "Ningún activo coincide") + " con los filtros elegidos. " + '<button type="button" class="linkbtn" data-act="th-clear">Limpiar la búsqueda</button></p>'; }
   function segView() {
-    var sg = segRows(), f = S.ui.segFilter || "todos", u = sg.rows.filter(function (x) { return f === "compra" ? x.nearBuy : f === "venta" ? x.nearSell : true; });
+    var sg = segRows(), f = S.ui.segFilter || "todos", near = sg.rows.filter(function (x) { return f === "compra" ? x.nearBuy : f === "venta" ? x.nearSell : true; });
+    var rowId = function (x) { return x.id; }, u = thPick(near, rowId), none = sg.none.filter(thPass);
     var h = '<p class="dim" style="margin:0 0 10px;font-size:13.5px">Dónde está el precio de cada activo entre su piso de compra (izquierda) y su techo de venta (derecha). Los niveles relativos se mueven con el mercado y con el tiempo; las zonas de color marcan el ' + fNum(alertMargin() * 100, 0) + '% de aviso.</p>';
     h += '<div class="seg" style="margin-bottom:10px" role="group" aria-label="Filtrar">' + [["todos", "Todos"], ["compra", "Cerca de compra"], ["venta", "Cerca de venta"]].map(function (o) { return '<button type="button" data-act="seg-filter" data-v="' + o[0] + '" aria-pressed="' + (f === o[0]) + '">' + o[1] + "</button>"; }).join("") + "</div>";
     if (!sg.rows.length) return h + '<div class="empty"><h2>Todavía no hay niveles</h2><p>Cargá en cada tesis tu nivel de compra y tus niveles de venta: acá vas a ver qué tan cerca está cada activo.</p></div>';
-    if (!u.length) h += '<p class="dim">Ningún activo cerca de ' + (f === "compra" ? "su nivel de compra" : "su nivel de venta") + ".</p>";
+    h += thTools(sg.rows.map(rowId), u.length, sg.rows.length, false);
+    if (near.length && !u.length) h += none.length ? "" : thEmpty();
+    else if (!u.length) h += '<p class="dim">Ningún activo cerca de ' + (f === "compra" ? "su nivel de compra" : "su nivel de venta") + ".</p>";
     h += '<ul class="sglist">' + u.map(function (x) {
       var r = x.r, P = r.price ? r.price.p : null, stB = x.floor && lvStateTxt(x.floor), stS = x.ceil && lvStateTxt(x.ceil);
       return '<li><button type="button" class="sgrow" data-act="thesis-open" data-id="' + esc(x.t.id) + '"><span class="sg-h"><span class="tk">' + esc(x.id) + '</span><span class="sg-p">' + lvPrice(P, r.kind) + (r.price ? ' <small class="dim">' + fDate(r.price.date) + "</small>" : "") + "</span>" + (x.t.status === "borrador" ? '<span class="pill">Borrador</span>' : "") + "</span>" +
@@ -3056,7 +3085,7 @@
         '<span class="sg-l"><span class="' + (stB ? stB[0] : "dim") + '">' + (x.floor ? "Compra " + lvPrice(x.floor.p, r.kind) + " · " + distTxt(x.floor) : "Sin nivel de compra") + '</span><span class="' + (stS ? stS[0] : "dim") + '" style="text-align:right">' + (x.ceil ? lvName(x.ceil) + " " + lvPrice(x.ceil.p, r.kind) + " · " + distTxt(x.ceil) : "Sin nivel de venta") + "</span></span>" +
         (r.rel ? '<span class="sg-r dim">' + relTxt(r.rel, x.id) + "</span>" : "") + "</button></li>";
     }).join("") + "</ul>";
-    if (sg.none.length) h += '<p class="note">Tesis sin niveles: ' + sg.none.map(esc).join(", ") + ".</p>";
+    if (none.length) h += '<p class="note">Tesis sin niveles: ' + none.map(function (id) { return '<button type="button" class="linkbtn" data-act="thesis-open" data-id="' + esc(sg.noneId[id]) + '">' + esc(id) + "</button>"; }).join(", ") + ".</p>";
     return h;
   }
   function thesesOf(id) { return Object.keys(store.state.theses || {}).map(function (k) { return store.state.theses[k]; }).filter(function (t) { return !id || t.assetId === id; }).sort(function (a, b) { return (b.date || "") < (a.date || "") ? -1 : (b.date || "") > (a.date || "") ? 1 : ((b.createdAt || "") < (a.createdAt || "") ? -1 : 1); }); }
@@ -3083,8 +3112,11 @@
     var all = thesesOf();
     if (!all.length) return h + '<div class="empty"><h2>Todavía no hay tesis</h2><p>Anotá la tesis de cada posición: la idea en 2 o 3 líneas, por qué la compraste, qué la reafirma, qué la invalida, el plazo y tus niveles de compra y de venta. Con los niveles, Inicio te avisa cuando el precio se acerca.</p></div>';
     var groups = [["borrador", "Borradores para revisar"], ["vigente", "Vigentes"], ["cerrada", "Cerradas"], ["reemplazada", "Reemplazadas"]];
+    var tf = thFilter(), tId = function (t) { return t.assetId; }, hit = thPick(all, tId).filter(function (t) { return !tf.status || t.status === tf.status; });
+    h += thTools(all.map(tId), hit.length, all.length, true);
+    if (!hit.length) h += thEmpty();
     groups.forEach(function (g) {
-      var l = all.filter(function (t) { return t.status === g[0]; });
+      var l = hit.filter(function (t) { return t.status === g[0]; });
       if (!l.length) return;
       h += '<div class="sec-title"><h2>' + g[1] + "</h2><small>" + l.length + "</small></div><ul class=\"tlist\">" + l.map(thesisCard).join("") + "</ul>";
     });
@@ -3931,7 +3963,8 @@
       case "rep-del": S.ui.confirmRep = null; store.deleteReport(id).then(function () { S.ui.repId = null; toast("Informe borrado"); }).catch(function (e) { toast(errMsg(e), true); }); return;
       case "diario-tab": S.ui.diarioTab = v; S.ui.thesisId = null; render(); return;
       case "seg-filter": S.ui.segFilter = v; render(); return;
-      case "seg-all": S.ui.diarioTab = "seguimiento"; S.ui.thesisId = null; setView("diario"); return;
+      case "th-clear": S.ui.thF = null; S.ui.segFilter = "todos"; render(); { var tq = $("#tf-q"); if (tq) tq.focus(); } return;
+      case "seg-all": S.ui.thF = null; S.ui.segFilter = "todos"; S.ui.diarioTab = "seguimiento"; S.ui.thesisId = null; setView("diario"); return;
       case "thesis-reref": {
         var tr = store.state.theses[id]; if (!tr) return;
         var ref = E.levelRef(store.state, tr.assetId, today());
@@ -4093,6 +4126,7 @@
     if (t.id === "f-q") { S.ui.q = t.value; rerenderKeepFocus(); }
     else if (t.id === "o-q") { S.ui.ops.q = t.value; rerenderKeepFocus(); }
     else if (t.id === "a-q") { S.ui.assetsQ = t.value; rerenderKeepFocus(); }
+    else if (t.id === "tf-q") { thFilter().q = t.value; rerenderKeepFocus(); }
     else if (t.hasAttribute("data-price-draft")) S.ui.priceDrafts[t.getAttribute("data-price-draft")] = t.value;
     else if (t.id === "fx-date" || t.id === "fx-mep" || t.id === "fx-ccl") { S.ui.fxDraft[t.id.slice(3)] = t.value; }
     else if (t.id === "p-date") S.ui.priceDate = t.value;
@@ -4124,6 +4158,7 @@
       return;
     }
     if (t.id === "f-type") { S.ui.type = t.value; render(); }
+    if (t.id === "tf-lynch" || t.id === "tf-status") { thFilter()[t.id.slice(3)] = t.value; rerenderKeepFocus(); return; }
     if (t.hasAttribute && t.hasAttribute("data-cls")) {
       var cid = t.getAttribute("data-cls"), cf = t.getAttribute("data-f"), cur = E.normBlock((store.state.assets[cid] || {})[cf]) || "", dr = S.ui.clsDraft || (S.ui.clsDraft = {});
       dr[cid] = dr[cid] || {}; if (t.value === cur) delete dr[cid][cf]; else dr[cid][cf] = t.value;
@@ -4201,6 +4236,7 @@
     if (ev.key === "Escape" && S.form) { closeForm(); }
     if (ev.key === "Escape" && S.more) { S.more = false; moreSheet(); }
     if (ev.key === "Enter" && ev.target.classList && ev.target.classList.contains("tcard")) { ev.target.click(); }
+    if (ev.key === "Enter" && ev.target.id === "tf-q" && thNorm(ev.target.value)) { var first = document.querySelector('.sglist [data-act="thesis-open"], .tlist [data-act="thesis-open"], .note [data-act="thesis-open"]'); ev.preventDefault(); if (first) first.click(); }
     if (ev.key === "Enter" && S.form && S.form.kind === "op" && ev.target.tagName === "INPUT") { ev.preventDefault(); saveOp(false); }
     if (ev.key === "Enter" && !ev.shiftKey && ev.target.id === "chat-text") { ev.preventDefault(); chatSend(ev.target.value); }
   });
