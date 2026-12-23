@@ -14,7 +14,7 @@ REFD = "2026-09-01"; spy0 = near(B["px"]["SPY"], REFD); brk0 = near(B["px"]["BRK
 import datetime as _dt
 _yrs = (_dt.date.fromisoformat(sorted(B["px"]["BRK-B"])[-1]) - _dt.date.fromisoformat(REFD)).days / 365.25
 RATE = 10
-TRIG = brk0 * (spyN / spy0) * max((1 + RATE / 100) ** _yrs, 1.15)   # lo que la app tiene que mostrar como «Hoy salta en»
+TRIG = brk0 * (spyN / spy0) * max((1 + RATE / 100) ** _yrs, 1.05)   # lo que la app tiene que mostrar como «Hoy salta en»
 seed = {
     "settings/main": {"brokers": ["IOL", "Balanz"]},
     "config/backup": {"ultimo": "2099-01-01T00:00:00Z"},

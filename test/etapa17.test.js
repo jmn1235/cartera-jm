@@ -89,25 +89,28 @@ test("Contra el mercado es multiplicativo: (1 + activo) ÷ (1 + índice) − 1",
 
 test("Venta relativa: ritmo anual con mínimo acumulado; el disparo se mueve con el índice y con el tiempo", () => {
   const st = relState();
-  // 1 año (365 días), meta 25 %/año: disparo ≈ 500 × 1,08 × 1,25 = 675 (el mínimo de 15 % no manda)
+  // 1 año (365 días), meta 25 %/año: disparo ≈ 500 × 1,08 × 1,25 = 675 (el mínimo, 5 % por defecto, no manda)
   const Y1 = 365 / 365.25, T1 = 500 * 1.08 * Math.pow(1.25, Y1);
   let r = E.thesisLevels(st, sellRel(25, REF), { today: "2027-09-01" }).levels[0];
   close(r.p, T1, 1e-9); close(r.p, 675, 0.2); assert.equal(r.state, null); close(r.gap, (T1 - 604.8) / 604.8, 1e-12);
-  // 6 meses, meta 25 %/año: (1,25)^0,5 = 1,118 < 1,15 → manda el mínimo: 500 × 0,9 × 1,15 = 517,5
-  r = E.thesisLevels(st, sellRel(25, REF), { today: "2027-03-01" }).levels[0];
+  // mínimo configurado en 15 %, 6 meses, meta 25 %/año: (1,25)^0,5 = 1,118 < 1,15 → manda el mínimo: 500 × 0,9 × 1,15 = 517,5
+  r = E.thesisLevels(st, sellRel(25, REF), { today: "2027-03-01", minRel: 0.15 }).levels[0];
   close(r.p, 517.5, 1e-9); assert.equal(r.state, "cerca");      // 504 ≥ 517,5 × 0,9
-  // mínimo configurable: 5 % → 500 × 0,9 × 1,25^0,4955 (días/365,25)
+  // mínimo por defecto: 5 % → 500 × 0,9 × 1,25^0,4955 (días/365,25); 1,118 > 1,05, manda el ritmo
   const yrs = 181 / 365.25;
-  r = E.thesisLevels(st, sellRel(25, REF), { today: "2027-03-01", minRel: 0.05 }).levels[0];
+  r = E.thesisLevels(st, sellRel(25, REF), { today: "2027-03-01" }).levels[0];
+  assert.equal(E.thesisLevels(st, sellRel(25, REF), {}).minRel, 0.05);
   close(r.p, 500 * 0.9 * Math.pow(1.25, yrs), 1e-9);
   // 2 años: la meta sigue al mismo ritmo (1,25² = 1,5625) → 500 × 1,08 × 1,5625
   r = E.thesisLevels(st, sellRel(25, REF), { today: "2028-09-01" }).levels[0];
   close(r.p, 500 * 1.08 * Math.pow(1.25, 731 / 365.25), 1e-9); assert.equal(r.state, null);
-  // superado: meta 5 %/año al año → max(1,05; 1,15) = 1,15 → 621; 604,8 está a < 10 % → cerca
-  r = E.thesisLevels(st, sellRel(5, REF), { today: "2027-09-01" }).levels[0];
+  // mínimo en 15 %; superado: meta 5 %/año al año → max(1,05; 1,15) = 1,15 → 621; 604,8 está a < 10 % → cerca
+  r = E.thesisLevels(st, sellRel(5, REF), { today: "2027-09-01", minRel: 0.15 }).levels[0];
   close(r.p, 621, 1e-9); assert.equal(r.state, "cerca");
   const stUp = relState(); stUp.origin.BRKB.series["2027-09-01"] = { p: 700 };
-  r = E.thesisLevels(stUp, sellRel(2, REF), { today: "2027-09-01" }).levels[0];
+  r = E.thesisLevels(stUp, sellRel(2, REF), { today: "2027-09-01", minRel: 0.15 }).levels[0];
+  // con el mínimo por defecto (5 %): max(1,02; 1,05) → 500 × 1,08 × 1,05
+  close(E.thesisLevels(stUp, sellRel(2, REF), { today: "2027-09-01" }).levels[0].p, 500 * 1.08 * 1.05, 1e-9);
   close(r.p, 500 * 1.08 * 1.15, 1e-9); assert.equal(r.state, "superado");
 });
 
@@ -130,7 +133,7 @@ test("Índice propio del activo, punto de partida y recorrido para el gráfico",
   const st = relState(); st.assets.BRKB.benchmark = "SMH";
   const ref = E.levelRef(st, "BRKB", "2026-09-01");
   assert.deepEqual(ref, { date: "2026-09-01", p: 500, m: 300, sym: "SMH" });
-  const r = E.thesisLevels(st, sellRel(10, ref), { today: "2027-09-01" });
+  const r = E.thesisLevels(st, sellRel(10, ref), { today: "2027-09-01", minRel: 0.15 });
   assert.equal(r.bench, "SMH"); close(r.levels[0].p, 500 * 1.5 * 1.15, 1e-9);   // SMH +50 %: el disparo sube con su índice
   close(r.rel.rel, 1.2096 / 1.5 - 1, 1e-9);
   // sin dato del índice: no hay disparo ni alerta

@@ -2962,7 +2962,7 @@
   /* ---------- Diario: tesis y revisiones ---------- */
   /* ---------- Etapa 17/17.1: niveles de las tesis (relativos al mercado o precio fijo) y alertas ---------- */
   function alertMargin() { var v = (store.state.settings || {}).thesisAlertPct; return v !== undefined && v !== null && v !== "" && isNum(+v) && +v >= 0 ? +v / 100 : 0.10; }
-  function minRelPct() { var v = (store.state.settings || {}).thesisMinRelPct; return v !== undefined && v !== null && v !== "" && isNum(+v) && +v >= 0 ? +v / 100 : 0.15; }
+  function minRelPct() { var v = (store.state.settings || {}).thesisMinRelPct; return v !== undefined && v !== null && v !== "" && isNum(+v) && +v >= 0 ? +v / 100 : 0.05; }
   function lvOpts() { return { margin: alertMargin(), minRel: minRelPct(), today: today() }; }
   function thesisAlertsNow() { return memo("thal:" + today(), [store.state.theses, store.state.settings, store.state.origin, store.state.px], function () { return E.thesisAlerts(store.state, store.state.theses || {}, lvOpts()); }); }
   function benchName(sym) { return !sym || sym === "SPY" ? "S&P 500" : sym; }

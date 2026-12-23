@@ -1128,7 +1128,7 @@
   function thesisLevels(state, t, opts) {
     opts = opts || {};
     var margin = isNum(opts.margin) && opts.margin >= 0 ? opts.margin : 0.10, today = opts.today || "9999-12-31";
-    var minRel = isNum(opts.minRel) && opts.minRel >= 0 ? opts.minRel : 0.15;
+    var minRel = isNum(opts.minRel) && opts.minRel >= 0 ? opts.minRel : 0.05;
     var vs = viewSeries(state, t.assetId), last = priceAt(vs.series, today), out = [];
     var sym = benchSym(state, t.assetId), bser = benchSer(state, sym);
     var mNow = last ? priceAt(bser, last.date) : null; if (mNow && daysBetween(mNow.date, last.date) > 7) mNow = null;
@@ -1169,7 +1169,7 @@
   }
   // Recorrido del precio de disparo de un nivel entre `from` y `to` (para la línea punteada del gráfico).
   function levelPath(state, id, l, side, from, to, opts) {
-    var minRel = opts && isNum(opts.minRel) ? opts.minRel : 0.15;
+    var minRel = opts && isNum(opts.minRel) ? opts.minRel : 0.05;
     if (levelMode(l) !== "rel") { var lp = num(l && l.p); return lp > 0 ? [{ date: from, p: lp }, { date: to, p: lp }] : []; }
     var rf = resolveRef(state, id, l, opts && opts.thesisDate); if (!rf) return [];
     var lr = Object.assign({}, l, { ref: rf });
