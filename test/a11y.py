@@ -23,7 +23,7 @@ with sync_playwright() as p:
                 key = (x["id"], x["impact"], x["help"])
                 found.setdefault(key, []).append((name, v, x["n"], x["t"]))
         # estados con formularios abiertos
-        for label, nav, sel in [("form-operacion", "cartera", '[data-act="new-op"]'), ("ips-editar", "ips", '[data-act="ips-edit"]'), ("tesis-nueva", "diario", '[data-act="thesis-new"]'), ("simulador", "ips", None)]:
+        for label, nav, sel in [("ajustes-precios", "ajustes", '[data-act="aj-tab"][data-v="precios"]'), ("ajustes-respaldo", "ajustes", '[data-act="aj-tab"][data-v="respaldo"]'), ("ajustes-datos", "ajustes", '[data-act="aj-tab"][data-v="datos"]'), ("ajustes-cuenta", "ajustes", '[data-act="aj-tab"][data-v="cuenta"]'), ("form-operacion", "cartera", '[data-act="new-op"]'), ("ips-editar", "ips", '[data-act="ips-edit"]'), ("tesis-nueva", "diario", '[data-act="thesis-new"]'), ("simulador", "ips", None)]:
             pg.evaluate("v => { location.hash = v; }", nav); pg.wait_for_timeout(250)
             if sel and pg.locator(sel + ":visible").count(): pg.locator(sel + ":visible").first.click(); pg.wait_for_timeout(250)
             r = pg.evaluate("""() => axe.run(document, {runOnly: {type: 'tag', values: ['wcag2a','wcag2aa','wcag21aa','best-practice']}}).then(r => r.violations.map(x => ({id: x.id, impact: x.impact, help: x.help, n: x.nodes.length, t: x.nodes.slice(0,3).map(n => n.target.join(' ') + ' :: ' + (n.failureSummary||'').split('\\n').slice(1,2).join(''))})))""")

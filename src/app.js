@@ -867,23 +867,39 @@ var LOGO_SVG = '<svg viewBox="0 0 64 64"><defs><linearGradient id="wbg" x1="0" y
       .catch(function (e) { S.ui.del = { step: 0 }; toast("No se pudo borrar todo: " + errMsg(e), true); render(); });
   }
 
+  // Ajustes con subpestañas (Etapa 18.1); la última elegida se recuerda en este navegador.
+  var AJ_TABS = [["cuenta", "Cuenta y claves"], ["precios", "Precios y alertas"], ["respaldo", "Respaldos e importación"], ["datos", "Datos y brokers"]];
+  function ajTab() {
+    var t = S.ui.ajTab; if (!t) { try { t = localStorage.getItem("cartera.ajTab"); } catch (e) { t = null; } }
+    return AJ_TABS.some(function (x) { return x[0] === t; }) ? t : "cuenta";
+  }
+  function setAjTab(t) { S.ui.ajTab = t; try { localStorage.setItem("cartera.ajTab", t); } catch (e) { /* sin almacenamiento */ } }
   function vAjustes() {
-    var st = store.state, brokers = st.settings.brokers || [];
-    var h = ph("Ajustes", "Actualización automática, brokers y respaldo de tus datos.");
-    h += schedPanel();
-    h += migPanel();
-    h += bkPanel();
-    h += '<section class="panel" style="margin-top:16px"><h2 style="margin:0 0 6px;font-size:17px;color:var(--ink)">Alertas de tesis</h2><p class="dim" style="margin:0 0 10px;font-size:13.5px">Inicio y el menú «Tesis de activos» avisan cuando el precio de un activo está a menos de este porcentaje de un nivel de compra o de venta de su tesis, y cuando ya lo pasó.</p><div class="row2" style="max-width:560px"><div class="field"><label for="tal-pct">Margen del aviso (%)</label><input type="number" id="tal-pct" min="0" max="50" step="1" inputmode="numeric" value="' + fNum(alertMargin() * 100, 0) + '"></div><div class="field"><label for="tal-min">Mínimo contra el mercado para vender (%)</label><input type="number" id="tal-min" min="0" max="100" step="1" inputmode="numeric" value="' + fNum(minRelPct() * 100, 0) + '"><span class="hint">Es el mínimo general: aunque el ritmo anual se cumpla, la venta relativa pide al menos esta suba total por encima del índice. Cada nivel de venta puede tener su propio mínimo en la tesis.</span></div></div></section>';
-    h += '<div class="grid2" style="margin-top:16px"><section class="panel"><h2 style="margin:0 0 6px;font-size:17px;color:var(--ink)">Brokers</h2><p class="dim" style="margin:0 0 12px;font-size:13.5px">Aparecen como opciones al cargar operaciones.</p>' +
-      '<div class="chips" style="margin-bottom:12px">' + brokers.map(function (b) { return '<span class="chip" style="cursor:default">' + esc(b) + ' <button type="button" class="icon-btn" style="width:22px;height:22px" data-act="rm-broker" data-v="' + esc(b) + '" aria-label="Quitar ' + esc(b) + '">' + ICON.close + "</button></span>"; }).join("") + "</div>" +
-      '<form id="broker-form" style="display:flex;gap:8px" novalidate><input type="text" id="broker-new" placeholder="Nombre del broker" aria-label="Nuevo broker"><button type="submit" class="btn sec">Agregar</button></form></section>';
-    h += '<section class="panel"><h2 style="margin:0 0 6px;font-size:17px;color:var(--ink)">Descargar respaldo</h2><p class="dim" style="margin:0 0 12px;font-size:13.5px">Descargá todos tus datos (activos, operaciones, precios y dólar) en un archivo JSON. Guardalo cada tanto como copia de seguridad.</p>' +
+    var st = store.state, brokers = st.settings.brokers || [], tab = ajTab();
+    var h = ph("Ajustes", "Tu cuenta y claves, precios y alertas, respaldos e importación, y los datos de la app.");
+    h += '<nav class="subtabs" aria-label="Secciones de Ajustes">' + AJ_TABS.map(function (x) { return '<button type="button" data-act="aj-tab" data-v="' + x[0] + '"' + (x[0] === tab ? ' aria-current="page"' : "") + ">" + x[1] + "</button>"; }).join("") + "</nav>";
+    if (tab === "cuenta") h += schedPanel("keys");
+    if (tab === "precios") {
+      h += schedPanel("prices");
+      h += '<section class="panel" style="margin-top:0"><h2 style="margin:0 0 6px;font-size:17px;color:var(--ink)">Alertas de tesis</h2><p class="dim" style="margin:0 0 10px;font-size:13.5px">Inicio y el menú «Tesis de activos» avisan cuando el precio de un activo está a menos de este porcentaje de un nivel de compra o de venta de su tesis, y cuando ya lo pasó.</p><div class="row2" style="max-width:560px"><div class="field"><label for="tal-pct">Margen del aviso (%)</label><input type="number" id="tal-pct" min="0" max="50" step="1" inputmode="numeric" value="' + fNum(alertMargin() * 100, 0) + '"></div><div class="field"><label for="tal-min">Mínimo contra el mercado para vender (%)</label><input type="number" id="tal-min" min="0" max="100" step="1" inputmode="numeric" value="' + fNum(minRelPct() * 100, 0) + '"><span class="hint">Es el mínimo general: aunque el ritmo anual se cumpla, la venta relativa pide al menos esta suba total por encima del índice. Cada nivel de venta puede tener su propio mínimo en la tesis.</span></div></div></section>';
+    }
+    if (tab === "respaldo") {
+      h += bkPanel();
+      h += '<section class="panel" style="margin-top:16px"><h2 style="margin:0 0 6px;font-size:17px;color:var(--ink)">Descargar respaldo</h2><p class="dim" style="margin:0 0 12px;font-size:13.5px">Descargá todos tus datos (activos, operaciones, precios y dólar) en un archivo JSON. Guardalo cada tanto como copia de seguridad.</p>' +
       '<p style="margin:0 0 12px;font-size:14px">' + Object.keys(st.assets).length + " activos · " + st.ops.length + " operaciones · " + Object.keys(st.prices).length + " series de precios · " + Object.keys(st.fx).length + " días de dólar</p>" +
       (S.caps.downloads ? '<div style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" class="btn" data-act="export">Descargar respaldo (JSON)</button><button type="button" class="btn sec" data-act="export-xlsx">Exportar a Excel</button><button type="button" class="btn sec" data-act="export-csv">Operaciones en CSV</button></div>' : '<p class="dim">La descarga no está disponible en esta vista.</p>') + "</section></div>";
-    h += '<section class="panel" style="margin-top:16px"><h2 style="margin:0 0 6px;font-size:17px;color:var(--ink)">Restaurar desde respaldo</h2><p class="dim" style="margin:0 0 12px;font-size:13.5px">Elegí un archivo .json de esta app (de tu carpeta de Drive o descargado). Antes de agregar nada vas a ver, por colección, cuántos registros trae el archivo, cuántos tenés hoy y cuántos faltan.</p>' + restoreHtml() + "</section>";
-    h += delPanel();
+      h += '<section class="panel" style="margin-top:16px"><h2 style="margin:0 0 6px;font-size:17px;color:var(--ink)">Importar desde archivo</h2><p class="dim" style="margin:0 0 12px;font-size:13.5px">Elegí un archivo .json de esta app: un respaldo (de tu carpeta de Drive o descargado) o un archivo con tesis nuevas. Antes de agregar nada vas a ver, por colección, cuántos registros trae el archivo, cuántos tenés hoy y cuántos faltan. Solo se agrega lo que falta.</p>' + restoreHtml() + "</section>";
+    }
+    if (tab === "datos") {
+      h += migPanel();
+      h += '<section class="panel" style="margin-top:16px"><h2 style="margin:0 0 6px;font-size:17px;color:var(--ink)">Brokers</h2><p class="dim" style="margin:0 0 12px;font-size:13.5px">Aparecen como opciones al cargar operaciones.</p>' +
+        '<div class="chips" style="margin-bottom:12px">' + brokers.map(function (b) { return '<span class="chip" style="cursor:default">' + esc(b) + ' <button type="button" class="icon-btn" style="width:22px;height:22px" data-act="rm-broker" data-v="' + esc(b) + '" aria-label="Quitar ' + esc(b) + '">' + ICON.close + "</button></span>"; }).join("") + "</div>" +
+        '<form id="broker-form" style="display:flex;gap:8px" novalidate><input type="text" id="broker-new" placeholder="Nombre del broker" aria-label="Nuevo broker"><button type="submit" class="btn sec">Agregar</button></form></section>';
+      h += delPanel();
+    }
     return h;
   }
+
 
 
   /* Estado de los precios: un solo lugar (barra lateral; en el celular, el botón de arriba). El detalle está en Cartera › Precios y dólar. */
@@ -1031,9 +1047,9 @@ var LOGO_SVG = '<svg viewBox="0 0 64 64"><defs><linearGradient id="wbg" x1="0" y
   function schedLine() {
     var sc = curSched(), w = store.state.worker || {};
     if (!w.schedTriggerId) return "";
-    if (sc.mode === "off") return '<span>Actualización automática desactivada · <button type="button" class="linkish" data-nav="ajustes">Programarla</button></span>';
+    if (sc.mode === "off") return '<span>Actualización automática desactivada · <button type="button" class="linkish" data-nav="ajustes" data-aj="precios">Programarla</button></span>';
     var nx = E.schedNext(sc, new Date());
-    return "<span>Automática: " + esc(E.schedLabel(sc).toLowerCase()) + (nx ? " · próxima " + esc(whenTxt(nx.toISOString())) : "") + ' · <button type="button" class="linkish" data-nav="ajustes">Cambiar</button></span>';
+    return "<span>Automática: " + esc(E.schedLabel(sc).toLowerCase()) + (nx ? " · próxima " + esc(whenTxt(nx.toISOString())) : "") + ' · <button type="button" class="linkish" data-nav="ajustes" data-aj="precios">Cambiar</button></span>';
   }
   function schedMissedAlert() {
     var sc = curSched(); if (sc.mode === "off") return "";
@@ -1041,7 +1057,8 @@ var LOGO_SVG = '<svg viewBox="0 0 64 64"><defs><linearGradient id="wbg" x1="0" y
     if (!miss) return "";
     return '<div class="upd err" role="status"><div class="t"><b>La actualización programada del ' + esc(whenTxt(miss.at.toISOString())) + " no dejó registro</b><span>Suele pasar cuando se alcanzó el límite de uso del plan de Claude (las tareas programadas usan el mismo plan). Podés actualizar ahora con el botón.</span></div></div>";
   }
-  function schedPanel() {
+  function schedPanel(part) {
+    if (part === "keys") return "";
     var w = store.state.worker || {}, sc = curSched(), d = schedDraft();
     var h = '<section class="panel" style="margin-bottom:16px" aria-labelledby="sch-h"><h2 id="sch-h" style="margin:0 0 6px;font-size:17px;color:var(--ink)">Actualización automática de precios</h2>' +
       '<p class="dim" style="margin:0 0 12px;font-size:13.5px">El botón "Actualizar precios" sigue funcionando siempre. Además podés programar que el Actualizador corra solo. Usa la hora de Buenos Aires y consume tu plan de Claude igual que el botón. Los cierres del día suelen estar disponibles desde las 17:30, así que conviene programarlo después de las 18.</p>';
@@ -1098,7 +1115,7 @@ var LOGO_SVG = '<svg viewBox="0 0 64 64"><defs><linearGradient id="wbg" x1="0" y
     ["importar", "Importar", "Cargá muchas operaciones juntas desde el extracto de tu broker (Excel, CSV o la página guardada .html/.mhtml) o desde capturas y PDF leídos con IA. Siempre ves una vista previa: nada se guarda sin tu confirmación. Las ya cargadas se detectan y las “¿Duplicada?” quedan sin tildar."],
     ["activos", "Activos", "El catálogo: tipo, moneda en que cotiza, ratio del CEDEAR, subyacente, categoría Lynch y bloque (Nivel 1). La categoría y el bloque deciden en qué techo del IPS cuenta cada activo."],
     ["precios", "Precios", "Estado de cada precio (verificado, una fuente, revisar o manual) con el control que hizo el Actualizador, carga manual de precios y dólar, e historial del dólar MEP y CCL con el botón para completar los días que falten."],
-    ["ajustes", "Ajustes", "Actualización automática de precios, brokers, respaldo (JSON), exportación a Excel y CSV, y restauración de un respaldo."]
+    ["ajustes", "Ajustes", "Cuatro secciones: Cuenta y claves (Anthropic y GitHub), Precios y alertas de tesis, Respaldos e importación (Drive, descargar, exportar a Excel e importar un respaldo o un archivo de tesis) y Datos y brokers."]
   ];
   function guideSteps() {
     var st = store.state, c = S.calc, pos = c.positions;
@@ -1141,7 +1158,7 @@ var LOGO_SVG = '<svg viewBox="0 0 64 64"><defs><linearGradient id="wbg" x1="0" y
       ["Me equivoqué en una operación, ¿cómo la corrijo?", "En Operaciones, tocá el lápiz para editarla o el tacho para borrarla. Si al editarla una venta posterior queda sin tenencia, la app no te deja guardar y te dice cuál es. Todo queda en el historial de cambios."],
       ["Un CEDEAR cambió de ratio, ¿qué hago?", "Cargá una operación “Cambio de ratio” con el factor (por ejemplo 3 si cada CEDEAR pasa a ser 3) y actualizá el ratio en Activos. El Actualizador detecta el cambio en los cierres viejos y ajusta las variaciones."],
       ["Una operación dice “para revisar”.", "Es un aviso, no un error: el precio, el dólar o la comisión no cierran con lo guardado, o se parece a otra operación. Revisala y, si está bien, tocá “Está bien”."],
-      ["¿Dónde quedan mis datos y cómo los respaldo?", "En la base de esta app dentro de Claude. En Ajustes podés descargar un respaldo JSON (y restaurarlo: solo agrega lo que falta) o exportar todo a Excel."]
+      ["¿Dónde quedan mis datos y cómo los respaldo?", "En la base de esta app dentro de Claude. En Ajustes › Respaldos e importación podés respaldar en Drive, descargar un respaldo JSON, exportar todo a Excel e importar un archivo (respaldo o tesis): solo agrega lo que falta."]
     ].map(function (q, i) { return '<details id="faq-' + i + '"><summary>' + esc(q[0]) + "</summary><p>" + esc(q[1]) + "</p></details>"; }).join("") + "</div>";
     return h;
   }
@@ -2419,19 +2436,19 @@ var LOGO_SVG = '<svg viewBox="0 0 64 64"><defs><linearGradient id="wbg" x1="0" y
       });
     });
     S.restoring = true; render();
-    p.then(function () { S.restoring = false; S.restore = null; toast("Respaldo restaurado: " + n + " registro" + (n === 1 ? "" : "s") + " agregado" + (n === 1 ? "" : "s")); render(); })
-      .catch(function (e) { S.restoring = false; toast("Se cortó la restauración después de " + n + " registros: " + errMsg(e) + ". Podés volver a restaurar: lo ya agregado no se repite.", true); render(); });
+    p.then(function () { S.restoring = false; S.restore = null; toast("Importación lista: " + n + " registro" + (n === 1 ? "" : "s") + " agregado" + (n === 1 ? "" : "s")); render(); })
+      .catch(function (e) { S.restoring = false; toast("Se cortó la importación después de " + n + " registros: " + errMsg(e) + ". Podés volver a importar el archivo: lo ya agregado no se repite.", true); render(); });
   }
   function restoreHtml() {
     var R = S.restore;
-    if (!R) return '<input type="file" id="restore-file" accept=".json,application/json" aria-label="Archivo de respaldo">';
+    if (!R) return '<input type="file" id="restore-file" accept=".json,application/json" aria-label="Archivo para importar (respaldo o tesis)">';
     var when = R.parsed.exportedAt ? fDate(R.parsed.exportedAt.slice(0, 10)) + " " + R.parsed.exportedAt.slice(11, 16) + " UTC" : "sin fecha";
-    var h = '<p style="margin:0 0 8px;font-size:14px"><b>' + esc(R.file) + "</b> · respaldo del " + esc(when) + (R.parsed.legacy ? " · formato anterior (de precios y dólar se toman solo las cargas manuales)" : "") + "</p>";
+    var h = '<p style="margin:0 0 8px;font-size:14px"><b>' + esc(R.file) + "</b> · generado el " + esc(when) + (R.parsed.legacy ? " · formato anterior (de precios y dólar se toman solo las cargas manuales)" : "") + "</p>";
     if (!R.plan) return h + '<p class="dim"><span class="spin"></span> Comparando con tu base…</p>';
     h += '<div class="tw" tabindex="0"><table class="rtable"><thead><tr><th scope="col" class="l">Colección</th><th scope="col">En el archivo</th><th scope="col">Hoy en la base</th><th scope="col">Faltan (se agregan)</th></tr></thead><tbody>' +
       R.plan.rows.map(function (r) { return '<tr><td class="l">' + esc(r.label) + '</td><td class="num">' + r.file + '</td><td class="num">' + r.now + '</td><td class="num' + (r.missing.length ? " up" : "") + '">' + r.missing.length + "</td></tr>"; }).join("") + "</tbody></table></div>";
     h += '<p class="dim" style="font-size:13px;margin:8px 0">Se agregan solo los registros que faltan; lo que ya está en la base no se toca. Los ajustes solo se traen si la base no tiene ninguno.</p>';
-    return h + '<div style="display:flex;gap:8px;flex-wrap:wrap">' + (R.plan.total ? '<button type="button" class="btn" data-act="restore-go"' + (S.restoring ? " disabled" : "") + ">" + (S.restoring ? "Restaurando…" : "Agregar " + R.plan.total + " registro" + (R.plan.total === 1 ? "" : "s")) + "</button>" : '<span class="dim">No falta nada: tu base ya tiene todo lo del archivo.</span>') + '<button type="button" class="btn sec" data-act="restore-cancel">' + (R.plan.total ? "Cancelar" : "Cerrar") + "</button></div>";
+    return h + '<div style="display:flex;gap:8px;flex-wrap:wrap">' + (R.plan.total ? '<button type="button" class="btn" data-act="restore-go"' + (S.restoring ? " disabled" : "") + ">" + (S.restoring ? "Importando…" : "Agregar " + R.plan.total + " registro" + (R.plan.total === 1 ? "" : "s")) + "</button>" : '<span class="dim">No falta nada: tu base ya tiene todo lo del archivo.</span>') + '<button type="button" class="btn sec" data-act="restore-cancel">' + (R.plan.total ? "Cancelar" : "Cerrar") + "</button></div>";
   }
 
   /* ================= Respaldo en Google Drive ================= */
@@ -2617,7 +2634,7 @@ var LOGO_SVG = '<svg viewBox="0 0 64 64"><defs><linearGradient id="wbg" x1="0" y
   function aiPanel() {
     var I = S.imp, max = AI.limits && AI.limits.images ? AI.limits.images.maxCount : 0;
     var h = '<section class="panel"><div class="sec-title" style="margin-top:0"><h2>1 · Captura o PDF</h2><small>La IA lee el documento y te muestra las operaciones para revisar.</small></div>';
-    if (!AI.sample) return h + '<p class="dim">Para leer capturas o PDF con IA, cargá tu clave de Anthropic en <button type="button" class="btn ghost small" data-nav="ajustes">Ajustes</button>.</p></section>';
+    if (!AI.sample) return h + '<p class="dim">Para leer capturas o PDF con IA, cargá tu clave de Anthropic en <button type="button" class="btn ghost small" data-nav="ajustes" data-aj="cuenta">Ajustes</button>.</p></section>';
     h += '<div class="row3" style="align-items:end"><div class="field"><label for="imp-broker">Broker</label><select id="imp-broker">' + brokersInUse().map(function (b) { return "<option" + (I.broker === b ? " selected" : "") + ">" + esc(b) + "</option>"; }).join("") + "</select></div>" +
       '<div class="field"><label for="ai-kind">Qué muestra el documento</label><select id="ai-kind"><option value="ops"' + (I.aiKind === "ops" ? " selected" : "") + '>Operaciones (boletos, movimientos)</option><option value="holdings"' + (I.aiKind === "holdings" ? " selected" : "") + ">Tenencias actuales (para saldo inicial)</option></select></div>" +
       (I.aiKind === "holdings" ? '<div class="field"><label for="ai-date">Fecha del saldo inicial</label><input type="date" id="ai-date" value="' + esc(I.aiDate) + '" max="' + today() + '"></div>' : "<div></div>") + "</div>";
@@ -2740,7 +2757,7 @@ var LOGO_SVG = '<svg viewBox="0 0 64 64"><defs><linearGradient id="wbg" x1="0" y
   function vAsistente() {
     chatInit();
     var C = S.chat, h = ph("Asistente", "Preguntale a Claude sobre tu cartera. Responde con los números de la app y dentro de tu marco: describe, no te dice qué comprar o vender.", C.turns.length ? '<button type="button" class="btn ghost" data-act="chat-clear">Borrar conversación</button>' : "");
-    if (!AI.sample) return h + '<div class="empty"><h2>Falta la clave de Anthropic</h2><p>Para usar el asistente, cargá tu clave en Ajustes. Queda guardada solo en este navegador.</p><p><button type="button" class="btn" data-nav="ajustes">Ir a Ajustes</button></p></div>';
+    if (!AI.sample) return h + '<div class="empty"><h2>Falta la clave de Anthropic</h2><p>Para usar el asistente, cargá tu clave en Ajustes. Queda guardada solo en este navegador.</p><p><button type="button" class="btn" data-nav="ajustes" data-aj="cuenta">Ir a Ajustes</button></p></div>';
     h += '<div class="chat"><div class="chat-log" id="chat-log" aria-live="polite">';
     if (!C.turns.length && !C.busy) h += '<div class="chat-empty"><p>Probá con alguna de estas preguntas:</p><div class="chips">' + CHIPS.map(function (q) { return '<button type="button" class="chip" data-act="chat-chip">' + esc(q) + "</button>"; }).join("") + "</div></div>";
     C.turns.forEach(function (t) { h += '<div class="msg ' + (t.role === "user" ? "me" : "ai") + '">' + (t.role === "user" ? esc(t.content).replace(/\n/g, "<br>") + (t.imgs ? '<span style="display:block;font-size:12px;opacity:.85">' + t.imgs + " imagen" + (t.imgs > 1 ? "es" : "") + " adjunta" + (t.imgs > 1 ? "s" : "") + "</span>" : "") : mdLite(t.content)) + "</div>"; });
@@ -3949,10 +3966,11 @@ var LOGO_SVG = '<svg viewBox="0 0 64 64"><defs><linearGradient id="wbg" x1="0" y
   document.addEventListener("click", function (ev) {
     var t = ev.target.closest("[data-act],[data-nav]");
     if (!t) return;
-    if (t.hasAttribute("data-nav") && !t.hasAttribute("data-act")) { ev.preventDefault(); S.more = false; closeForm(); var nv = t.getAttribute("data-nav"); if (nv === "diario") S.ui.thesisId = null; if (GROUPS[nv] && t.closest(".nav,.tabbar")) nv = GROUPS[nv][0][0]; setView(nv); return; }
+    if (t.hasAttribute("data-nav") && !t.hasAttribute("data-act")) { ev.preventDefault(); if (t.getAttribute("data-aj")) setAjTab(t.getAttribute("data-aj")); S.more = false; closeForm(); var nv = t.getAttribute("data-nav"); if (nv === "diario") S.ui.thesisId = null; if (GROUPS[nv] && t.closest(".nav,.tabbar")) nv = GROUPS[nv][0][0]; setView(nv); return; }
     var act = t.getAttribute("data-act"), id = t.getAttribute("data-id"), v = t.getAttribute("data-v");
     switch (act) {
       case "scrim": if (ev.target === t) closeForm(); return;
+      case "aj-tab": setAjTab(v); render(); var tb = $('[data-act="aj-tab"][data-v="' + v + '"]'); if (tb) tb.focus(); return;
       case "merge-go": { var mp = String(v).split("|"); mergeGo(id, mp[0], +mp[1] || 1); return; }
       case "open-asset-form": openAssetForm(id); return;
       // Etapa 6
@@ -4414,16 +4432,16 @@ var LOGO_SVG = '<svg viewBox="0 0 64 64"><defs><linearGradient id="wbg" x1="0" y
     return "";
   };
   // Ajustes: cuenta, clave de Anthropic, precios y Analista
-  schedPanel = function () {
+  schedPanel = function (part) {
+    if (part === "prices") return '<section class="panel" style="margin-bottom:16px"><h2 style="margin:0 0 6px;font-size:17px;color:var(--ink)">Precios</h2><p class="dim" style="margin:0;font-size:13.5px">Se leen del repositorio público jmn1235/cartera-datos (BYMA por data912, EE.UU. y benchmarks por Yahoo Finance, dólar por argentinadatos), que se actualiza solo a las 12:10, 15:10 y 18:10 de los días hábiles. Última corrida: ' + esc(mktWhen() || "—") + '</p><p style="margin:10px 0 0;font-size:13.5px">La clave de GitHub para bajarlos en el momento está en <button type="button" class="linkish" data-act="aj-tab" data-v="cuenta">Cuenta y claves</button>. El detalle por activo está en <button type="button" class="linkish" data-nav="precios">Cartera › Precios y dólar</button>.</p></section>';
     var u = WEB.user || {}, hint = WEB.keyHint ? WEB.keyHint() : null, b = WEB.market || {};
-    var h = '<section class="panel" style="margin-bottom:16px"><div class="sec-title" style="margin-top:0"><h2>Cuenta y clave de IA</h2><small>versión web</small></div>';
+    var h = '<section class="panel" style="margin-bottom:16px"><div class="sec-title" style="margin-top:0"><h2>Cuenta y claves</h2><small>versión web</small></div>';
     h += '<p style="margin:0 0 12px">Entraste como <b>' + esc(u.email || "—") + '</b>. <button type="button" class="btn ghost small" data-act="web-signout">Salir</button></p>';
     h += '<h3 style="font-size:15px;margin:14px 0 6px">Clave de Anthropic</h3>';
     if (hint) h += '<p style="margin:0 0 8px">Cargada en este navegador: <code>' + esc(hint) + '</code> <button type="button" class="btn sec small" data-act="web-key-del">Borrar de este navegador</button></p>';
     else h += '<form class="row3 keyform" data-form="web-key" style="align-items:end"><div class="field"><label for="web-key">Clave (empieza con sk-ant-)</label><input type="password" id="web-key" autocomplete="off" spellcheck="false" placeholder="sk-ant-…"></div><div class="field" style="justify-items:start"><span class="lbl-spacer" aria-hidden="true">&nbsp;</span><button type="submit" class="btn">Guardar en este navegador</button></div></form>';
     h += '<p class="note">La clave se usa solo para la IA dentro de la página (asistente, leer capturas o PDF, resumen del período, seguimiento de tesis y leer la tenencia al conciliar) y se cobra por uso en tu cuenta de Anthropic. Queda guardada <b>solo en este navegador</b>: no va al repositorio ni a Firebase, así que en cada dispositivo la cargás una vez. Para que sea seguro: usá una clave creada solo para esta app, ponele un <b>límite de gasto mensual</b> en console.anthropic.com y borrala (o revocala) si perdés el dispositivo. Los informes y las tesis no la usan: los hace el Analista con tu plan de Claude.</p>';
     h += usagePanel();
-    h += '<h3 style="font-size:15px;margin:14px 0 6px">Precios</h3><p class="dim" style="margin:0;font-size:13.5px">Se leen del repositorio público jmn1235/cartera-datos (BYMA por data912, EE.UU. y benchmarks por Yahoo Finance, dólar por argentinadatos), que se actualiza solo a las 12:10, 15:10 y 18:10 de los días hábiles. Última corrida: ' + esc(mktWhen() || "—") + "</p>";
     h += ghKeyPanel();
     h += '<h3 style="font-size:15px;margin:14px 0 6px">Analista</h3><p class="dim" style="margin:0;font-size:13.5px">Los informes de noticias, los borradores de tesis y las normas impositivas los hace la tarea programada «' + esc(ANA_TASK) + "» de Claude, con tu plan: toma los pedidos a las " + esc(ANA_SCHED) + ". Para no esperar, en Claude abrí la tarea y tocá “Ejecutar ahora”.</p>";
     return h + "</section>";

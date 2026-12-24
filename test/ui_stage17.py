@@ -75,7 +75,10 @@ with sync_playwright() as p:
             lv = pg.evaluate("window.__db['theses/tesis-brkb-1'].levels.sell[1]") or {}
             check(lv.get("min") == 15 and lv.get("rate") == RATE, f"guarda el mínimo propio del nivel ({lv})")
             check((lv.get("ref") or {}).get("date") == REFD and abs((lv.get("ref") or {}).get("p", 0) - brk0) < 1e-6, f"cambiar solo el mínimo no reinicia el punto de partida ({lv.get('ref')})")
-            pg.wait_for_selector(".lvtable"); main = pg.inner_text("main")
+            pg.wait_for_selector(".lvtable")
+            try: pg.wait_for_function("document.querySelector('main').innerText.includes('mínimo 15%')", timeout=5000)
+            except Exception: pass
+            main = pg.inner_text("main")
             want15 = ("%.2f" % TRIG15).replace(".", ",")
             check("+10% por año · mínimo 15% · contra el S&P 500" in main and want15 in main, f"el detalle lee «mínimo 15%» y «Hoy salta en» US$ {want15}")
             pg.click('[data-act="thesis-edit"]'); pg.wait_for_selector("#th-ls-x-1")
@@ -155,7 +158,7 @@ with sync_playwright() as p:
             check(pg.evaluate("window.__db['assets/GLD'].benchmark") == bsym, "el índice de referencia queda guardado en el activo")
             pg.screenshot(path=str(SHOTS / "lista-escritorio.png"), full_page=True)
             # margen en Ajustes: con 0 % solo cuentan los niveles alcanzados
-            pg.evaluate("location.hash='ajustes'"); pg.wait_for_selector("#tal-pct")
+            pg.evaluate("location.hash='ajustes'"); pg.click('[data-act="aj-tab"][data-v="precios"]'); pg.wait_for_timeout(300); pg.wait_for_selector("#tal-pct")
             pg.fill("#tal-pct", "0"); pg.dispatch_event("#tal-pct", "change"); wait_txt(pg, "Margen de las alertas de tesis")
             check(pg.evaluate("window.__db['settings/main'].thesisAlertPct") == 0, "el margen se guarda en los ajustes")
             pg.fill("#tal-min", "20"); pg.dispatch_event("#tal-min", "change"); wait_txt(pg, "Mínimo contra el mercado para vender: 20")
@@ -172,7 +175,7 @@ with sync_playwright() as p:
             # restaurar desde respaldo una tesis con mínimo propio
             rf = SHOTS / "restaurar_min.json"
             rf.write_text(json.dumps({"app": "Cartera JM", "schema": 2, "kind": "firestore", "exportedAt": "2026-12-23T12:00:00Z", "collections": {"theses": {"tesis-nvda-min": {"assetId": "NVDA", "status": "vigente", "etf": False, "date": REFD, "summary": "Prueba de restaurar.", "scores": {"buffett": {"s": 4}, "graham": {"s": 3}, "lynch": {"s": 3}}, "synthesis": "x", "levels": {"buy": [], "sell": [{"mode": "rel", "rate": 20, "kind": "venta", "min": 12}]}}}}}))
-            pg.evaluate("location.hash='ajustes'"); pg.wait_for_selector("#restore-file")
+            pg.evaluate("location.hash='ajustes'"); pg.click('[data-act="aj-tab"][data-v="respaldo"]'); pg.wait_for_timeout(300); pg.wait_for_selector("#restore-file")
             pg.set_input_files("#restore-file", str(rf)); pg.wait_for_selector('[data-act="restore-go"]'); pg.click('[data-act="restore-go"]'); pg.wait_for_timeout(1500)
             check(pg.evaluate("(window.__db['theses/tesis-nvda-min'] || {}).levels.sell[0].min") == 12, "restaurar desde respaldo acepta el mínimo de los niveles")
             pg.evaluate("location.hash='activo-NVDA'"); wait_txt(pg, "Precio actual")

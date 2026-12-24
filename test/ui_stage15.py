@@ -78,7 +78,7 @@ with sync_playwright() as p:
     up = json.loads(drive.backups()[0]["content"])
     check(up["schema"] == 2 and len(up["collections"]["ops"]) == 4 and "GGAL" in up["collections"]["prices"] and "BRKB" not in up["collections"]["prices"], "el archivo trae lo de la base (4 operaciones, solo el precio manual, sin el repositorio)")
     # Ajustes
-    pg.evaluate("location.hash='ajustes'"); pg.wait_for_timeout(500)
+    pg.evaluate("location.hash='ajustes'"); pg.wait_for_timeout(500); pg.click('[data-act="aj-tab"][data-v="respaldo"]'); pg.wait_for_timeout(300)
     t = pg.inner_text(".bk-panel")
     check("Último: hoy" in t and bk["archivo"] in t, "Ajustes: estado y último archivo")
     check(pg.get_attribute('.bk-panel a[href*="drive.google.com/drive/folders/"]', "href").endswith(bk["carpetaId"]), "Ajustes: enlace Abrir carpeta")
@@ -104,7 +104,7 @@ with sync_playwright() as p:
     opsrow = [r for r in rows if r[0] == "Operaciones"]
     check(opsrow and opsrow[0][1:] == ["4", "3", "1"], f"restaurar: Operaciones 4 en el archivo, 3 hoy, falta 1 ({opsrow})")
     pg.screenshot(path=str(SHOTS / "restaurar-escritorio.png"), full_page=True)
-    pg.click('[data-act="restore-go"]'); pg.wait_for_function("document.body.innerText.includes('Respaldo restaurado')", timeout=10000)
+    pg.click('[data-act="restore-go"]'); pg.wait_for_function("document.body.innerText.includes('Importación lista')", timeout=10000)
     check(pg.evaluate("!!window.__db['ops/o2'] && window.__db['ops/o2'].qty === 60"), "la operación faltante vuelve, sin pisar las demás")
     # detalle de compras y ventas en el gráfico de la ficha
     pg.evaluate("location.hash='activo-BRKB'"); pg.wait_for_selector(".chartbox svg", timeout=10000); pg.wait_for_timeout(300)
@@ -136,7 +136,7 @@ with sync_playwright() as p:
         pg.goto(URL + "#inicio"); pg.wait_for_selector(".bk-banner", timeout=30000)
         sw = pg.evaluate("document.documentElement.scrollWidth"); check(sw <= 391, f"{name}: aviso sin desborde ({sw}px)")
         pg.screenshot(path=str(SHOTS / f"aviso-{name}.png"))
-        pg.evaluate("location.hash='ajustes'"); pg.wait_for_timeout(500)
+        pg.evaluate("location.hash='ajustes'"); pg.wait_for_timeout(500); pg.click('[data-act="aj-tab"][data-v="respaldo"]'); pg.wait_for_timeout(300)
         sw = pg.evaluate("document.documentElement.scrollWidth"); check(sw <= 391, f"{name}: Ajustes sin desborde ({sw}px)")
         pg.locator(".bk-panel").screenshot(path=str(SHOTS / f"ajustes-{name}.png"))
         check(not errs, f"{name}: sin errores de página {errs[:2]}")
