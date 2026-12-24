@@ -871,7 +871,7 @@
     h += schedPanel();
     h += migPanel();
     h += bkPanel();
-    h += '<section class="panel" style="margin-top:16px"><h2 style="margin:0 0 6px;font-size:17px;color:var(--ink)">Alertas de tesis</h2><p class="dim" style="margin:0 0 10px;font-size:13.5px">Inicio y el menú «Tesis de activos» avisan cuando el precio de un activo está a menos de este porcentaje de un nivel de compra o de venta de su tesis, y cuando ya lo pasó.</p><div class="row2" style="max-width:560px"><div class="field"><label for="tal-pct">Margen del aviso (%)</label><input type="number" id="tal-pct" min="0" max="50" step="1" inputmode="numeric" value="' + fNum(alertMargin() * 100, 0) + '"></div><div class="field"><label for="tal-min">Mínimo contra el mercado para vender (%)</label><input type="number" id="tal-min" min="0" max="100" step="1" inputmode="numeric" value="' + fNum(minRelPct() * 100, 0) + '"><span class="hint">Aunque el ritmo anual se cumpla, la venta relativa pide al menos esta suba total por encima del índice.</span></div></div></section>';
+    h += '<section class="panel" style="margin-top:16px"><h2 style="margin:0 0 6px;font-size:17px;color:var(--ink)">Alertas de tesis</h2><p class="dim" style="margin:0 0 10px;font-size:13.5px">Inicio y el menú «Tesis de activos» avisan cuando el precio de un activo está a menos de este porcentaje de un nivel de compra o de venta de su tesis, y cuando ya lo pasó.</p><div class="row2" style="max-width:560px"><div class="field"><label for="tal-pct">Margen del aviso (%)</label><input type="number" id="tal-pct" min="0" max="50" step="1" inputmode="numeric" value="' + fNum(alertMargin() * 100, 0) + '"></div><div class="field"><label for="tal-min">Mínimo contra el mercado para vender (%)</label><input type="number" id="tal-min" min="0" max="100" step="1" inputmode="numeric" value="' + fNum(minRelPct() * 100, 0) + '"><span class="hint">Es el mínimo general: aunque el ritmo anual se cumpla, la venta relativa pide al menos esta suba total por encima del índice. Cada nivel de venta puede tener su propio mínimo en la tesis.</span></div></div></section>';
     h += '<div class="grid2" style="margin-top:16px"><section class="panel"><h2 style="margin:0 0 6px;font-size:17px;color:var(--ink)">Brokers</h2><p class="dim" style="margin:0 0 12px;font-size:13.5px">Aparecen como opciones al cargar operaciones.</p>' +
       '<div class="chips" style="margin-bottom:12px">' + brokers.map(function (b) { return '<span class="chip" style="cursor:default">' + esc(b) + ' <button type="button" class="icon-btn" style="width:22px;height:22px" data-act="rm-broker" data-v="' + esc(b) + '" aria-label="Quitar ' + esc(b) + '">' + ICON.close + "</button></span>"; }).join("") + "</div>" +
       '<form id="broker-form" style="display:flex;gap:8px" novalidate><input type="text" id="broker-new" placeholder="Nombre del broker" aria-label="Nuevo broker"><button type="submit" class="btn sec">Agregar</button></form></section>';
@@ -1089,7 +1089,7 @@
     ["rentafija", "Renta fija", "Bonos, ONs y letras: TIR al último precio, vencimiento, capital que queda sin amortizar y cobros de los próximos 12 meses. Pegá una vez el flujo de fondos de cada bono (desde el broker o bonistas) y la app avisa los cupones o amortizaciones que debieron cobrarse y no cargaste."],
     ["asistente", "Asistente", "Preguntale a Claude sobre tu cartera. Responde solo con números que calcula la app (tiene herramientas para buscar operaciones, rendimientos, renta fija, IPS, noticias y tesis), no recomienda comprar ni vender y no reemplaza a un asesor."],
     ["informes", "Informes", "Noticias y contexto macro con fuente y fecha, armados por la tarea Analista: catalizador de cada activo, lo más importante para tu cartera, macro de EE.UU. y Argentina, renta fija y agenda. Cada afirmación tiene su cita numerada. Tarda unos 5 a 10 minutos."],
-    ["diario", "Tesis de activos", "La tesis de cada activo (por qué lo compraste, la idea en 2 o 3 líneas, qué la reafirma, qué la invalida, el plazo y tus niveles de compra y de venta) y las revisiones post-venta. Los niveles se miden contra el mercado (S&P 500 o el índice que elijas en el activo): la compra como una caída mayor que la del índice y la venta como un rendimiento anual por encima del índice, con un mínimo; también se puede poner un precio fijo. «Seguimiento de activos» muestra en una barra dónde está cada activo entre su piso de compra y su techo de venta, e Inicio te avisa cuando el precio se acerca. Arriba de la lista hay un buscador por ticker o nombre (Enter abre el primer resultado) y filtros por categoría y estado. Podés escribir una tesis o pedir un borrador al Analista: trae valuación Graham y DCF de owner earnings por separado, los tres scores (Buffett, Graham y Lynch, de 1 a 5, nunca promediados), el caso a favor y en contra y condiciones de revisión. Queda como borrador hasta que lo confirmás."],
+    ["diario", "Tesis de activos", "La tesis de cada activo (por qué lo compraste, la idea en 2 o 3 líneas, qué la reafirma, qué la invalida, el plazo y tus niveles de compra y de venta) y las revisiones post-venta. Los niveles se miden contra el mercado (S&P 500 o el índice que elijas en el activo): la compra como una caída mayor que la del índice y la venta como un rendimiento anual por encima del índice, con un mínimo general (Ajustes) o uno propio en cada nivel; también se puede poner un precio fijo. «Seguimiento de activos» muestra en una barra dónde está cada activo entre su piso de compra y su techo de venta, e Inicio te avisa cuando el precio se acerca. Arriba de la lista hay un buscador por ticker o nombre (Enter abre el primer resultado) y filtros por categoría y estado. Podés escribir una tesis o pedir un borrador al Analista: trae valuación Graham y DCF de owner earnings por separado, los tres scores (Buffett, Graham y Lynch, de 1 a 5, nunca promediados), el caso a favor y en contra y condiciones de revisión. Queda como borrador hasta que lo confirmás."],
     ["ips", "IPS y simulador", "Los 13 techos de tu IPS (máximos independientes por categoría Lynch y bloque, más bonos, efectivo y oro) contra los pesos actuales, con el margen en dólares. El simulador prueba compras, ventas o caídas de precio sin tocar tu cartera y muestra cómo quedarían los techos."],
     ["impuestos", "Impuestos", "Ordena los datos del año para declarar: tenencias al 31/12, dividendos y rentas, ventas con su costo y gastos, exportables a Excel. No calcula impuestos. El dólar comprador del BNA al cierre lo cargás vos, y podés pedirle al Analista un resumen de las normas vigentes para revisar con tu contador."],
     ["operaciones", "Operaciones", "El libro de todo lo que cargaste: es la fuente de verdad de todos los cálculos. Se puede buscar, filtrar, editar y borrar (todo queda en el historial de cambios). Las marcadas “para revisar” tienen un aviso del control de calidad (precio lejos del cierre, dólar distinto al registrado, comisión alta o posible duplicado): si están bien, tocá “Está bien”."],
@@ -2708,7 +2708,7 @@
           var id = inp && inp.activo ? String(inp.activo).toUpperCase() : "";
           var l = thesesOf(id || null).filter(function (t) { return id || t.status === "vigente" || t.status === "borrador"; }).slice(0, 12);
           if (!l.length) return { error: id ? "No hay tesis de " + id + "." : "No hay tesis vigentes." };
-          return { tesis: l.map(function (t) { var ch = E.viewChangeSince(st, t.assetId, t.date, today()); var aa = st.assets[t.assetId] || {}, lv = E.thesisLevels(st, t, lvOpts()); return { activo: t.assetId, estado: t.status, fecha: t.date, categoria_lynch: aa.lynch || null, bloque_ips: aa.block || null, tesis: t.summary || null, por_que_se_compro: t.why || null, que_la_reafirma: t.reaffirm || [], que_la_invalida: t.invalidate || [], plazo: t.horizon || null, precio_actual: lv.price ? { valor: r2(lv.price.p, 2), fecha: lv.price.date, unidad: lv.label } : null, contra_el_mercado: lv.rel ? { desde: lv.rel.since, indice: benchName(lv.rel.sym), activo_pct: r2(lv.rel.asset * 100, 1), indice_pct: r2(lv.rel.market * 100, 1), relativo_pct: r2(lv.rel.rel * 100, 1) } : null, niveles: lv.levels.map(function (l) { return { tipo: lvName(l), meta: l.mode === "rel" ? (l.side === "buy" ? l.pct + "% contra " + benchName(l.sym) : "+" + l.rate + "% por año contra " + benchName(l.sym)) : "precio fijo", hoy_salta_en: isNum(l.p) ? r2(l.p, 2) : null, plazo: l.horizon || null, nota: l.note || null, estado: l.state || "lejos", falta_pct: isNum(l.gap) ? r2(l.gap * 100, 1) : null }; }), historia: t.story, que_tiene_que_ocurrir: t.needs, que_la_invalidaria: t.risks, condiciones: t.review || [], scores: t.scores || {}, sintesis: t.synthesis || null, precio_desde_la_tesis_pct: ch ? r2(ch.pct * 100, 1) : null, ultimo_seguimiento: (t.checks || []).slice(-1)[0] || null }; }) };
+          return { tesis: l.map(function (t) { var ch = E.viewChangeSince(st, t.assetId, t.date, today()); var aa = st.assets[t.assetId] || {}, lv = E.thesisLevels(st, t, lvOpts()); return { activo: t.assetId, estado: t.status, fecha: t.date, categoria_lynch: aa.lynch || null, bloque_ips: aa.block || null, tesis: t.summary || null, por_que_se_compro: t.why || null, que_la_reafirma: t.reaffirm || [], que_la_invalida: t.invalidate || [], plazo: t.horizon || null, precio_actual: lv.price ? { valor: r2(lv.price.p, 2), fecha: lv.price.date, unidad: lv.label } : null, contra_el_mercado: lv.rel ? { desde: lv.rel.since, indice: benchName(lv.rel.sym), activo_pct: r2(lv.rel.asset * 100, 1), indice_pct: r2(lv.rel.market * 100, 1), relativo_pct: r2(lv.rel.rel * 100, 1) } : null, niveles: lv.levels.map(function (l) { return { tipo: lvName(l), meta: l.mode === "rel" ? (l.side === "buy" ? l.pct + "% contra " + benchName(l.sym) : "+" + l.rate + "% por año contra " + benchName(l.sym) + ", mínimo " + r2(l.min * 100, 2) + "%" + (l.minOwn ? "" : " (general)")) : "precio fijo", hoy_salta_en: isNum(l.p) ? r2(l.p, 2) : null, plazo: l.horizon || null, nota: l.note || null, estado: l.state || "lejos", falta_pct: isNum(l.gap) ? r2(l.gap * 100, 1) : null }; }), historia: t.story, que_tiene_que_ocurrir: t.needs, que_la_invalidaria: t.risks, condiciones: t.review || [], scores: t.scores || {}, sintesis: t.synthesis || null, precio_desde_la_tesis_pct: ch ? r2(ch.pct * 100, 1) : null, ultimo_seguimiento: (t.checks || []).slice(-1)[0] || null }; }) };
         } },
       { name: "ficha_activo", description: "Detalle de un activo: tenencia por broker, PPP, resultados, últimos precios guardados y su flujo de fondos si es un bono.",
         inputSchema: { type: "object", properties: { activo: { type: "string" } }, required: ["activo"] },
@@ -2971,7 +2971,8 @@
   function lvName(l) { return l.side === "buy" ? "Compra" : l.kind === "parcial" ? "Venta parcial" : l.kind === "alerta" ? "Alerta lejana" : "Venta"; }
   function lvGoal(l) {
     if (l.mode !== "rel") return "Precio fijo" + (l.horizon ? " · " + esc(l.horizon) : "");
-    return (l.side === "buy" ? fPct(l.pct / 100, 0) : fPct(l.rate / 100, 0) + " por año") + " contra el " + esc(benchName(l.sym)) + (l.ref ? " desde el " + fDate(l.ref.date) : "");
+    var mn = l.side === "sell" && isNum(l.min) ? " · mínimo " + fNum(l.min * 100, 0, 2) + "%" + (l.minOwn ? "" : " (general)") : "";
+    return (l.side === "buy" ? fPct(l.pct / 100, 0) : fPct(l.rate / 100, 0) + " por año") + mn + " · contra el " + esc(benchName(l.sym)) + (l.ref ? " desde el " + fDate(l.ref.date) : "");
   }
   function lvStateTxt(l) {
     if (!l.state) return null;
@@ -2998,8 +2999,8 @@
     var anyRel = r.levels.some(function (l) { return l.mode === "rel"; });
     var head = '<p class="dim" style="margin:0 0 6px;font-size:13px">Precio actual: <b>' + (r.price ? lvPrice(r.price.p, r.kind) + "</b> (" + esc(r.label) + ", " + fDate(r.price.date) + ")" : "sin precio</b>") + (r.rel ? "<br>" + relTxt(r.rel, t.assetId) : "") + "</p>";
     var tb = '<div class="tw" tabindex="0"><table class="lvtable"><thead><tr><th class="l">Nivel</th><th class="l">Meta</th><th>Hoy salta en</th><th class="l">Estado</th>' + (compact ? "" : '<th class="l">Nota</th>') + "</tr></thead><tbody>" +
-      r.levels.map(function (l) { var st = lvStateTxt(l); return '<tr><td class="l">' + lvName(l) + '</td><td class="l">' + lvGoal(l) + '</td><td class="num">' + lvPrice(l.p, r.kind) + '</td><td class="l">' + (st ? '<span class="pill ' + st[0] + '">' + esc(st[1]) + "</span> " : "") + '<span class="dim">' + distTxt(l) + "</span></td>" + (compact ? "" : '<td class="l dim">' + esc(l.note || "") + "</td>") + "</tr>"; }).join("") + "</tbody></table></div>";
-    var foot = compact ? "" : '<p class="note" style="margin:6px 0 0">' + (anyRel ? "Los niveles relativos se mueven con el " + esc(benchName(r.bench)) + " y, en la venta, con el tiempo al ritmo anual que pusiste (con un mínimo de " + fNum(r.minRel * 100, 0) + "% contra el mercado). " : "") + "«Hoy salta en» es el precio del activo que hoy dispara el nivel.</p>" +
+      r.levels.map(function (l) { var st = lvStateTxt(l); return '<tr><td class="l">' + lvName(l) + '</td><td class="l lvgoal">' + lvGoal(l) + '</td><td class="num">' + lvPrice(l.p, r.kind) + '</td><td class="l">' + (st ? '<span class="pill ' + st[0] + '">' + esc(st[1]) + "</span> " : "") + '<span class="dim">' + distTxt(l) + "</span></td>" + (compact ? "" : '<td class="l dim">' + esc(l.note || "") + "</td>") + "</tr>"; }).join("") + "</tbody></table></div>";
+    var foot = compact ? "" : '<p class="note" style="margin:6px 0 0">' + (anyRel ? "Los niveles relativos se mueven con el " + esc(benchName(r.bench)) + " y, en la venta, con el tiempo al ritmo anual que pusiste, con el mínimo de cada nivel (el general es " + fNum(r.minRel * 100, 0, 2) + "% contra el mercado). " : "") + "«Hoy salta en» es el precio del activo que hoy dispara el nivel.</p>" +
       (anyRel && t.id ? '<button type="button" class="btn sec small" style="margin-top:8px" data-act="thesis-reref" data-id="' + esc(t.id) + '">Empezar de nuevo desde hoy</button>' : "");
     return head + tb + foot;
   }
@@ -3234,11 +3235,11 @@
     var nb = Math.min(4, Math.max(2, buys.length + 1)), ns = Math.min(5, Math.max(3, sells.length + 1));
     var inp = function (id, val, label, ph, cls) { return '<input type="text" id="' + id + '" class="' + (cls || "") + '" value="' + esc(val == null ? "" : val) + '" aria-label="' + esc(label) + '" placeholder="' + esc(ph || "") + '"' + (cls === "lvp" ? ' inputmode="decimal"' : "") + ">"; };
     var modeSel = function (id, mode, label, relTxt) { return '<select id="' + id + '" aria-label="' + esc(label) + '"><option value="rel"' + (mode === "rel" ? " selected" : "") + ">" + relTxt + '</option><option value="precio"' + (mode !== "rel" ? " selected" : "") + ">Precio fijo</option></select>"; };
-    var valOf = function (l, side) { if (!l) return ""; var x = l.mode === "rel" ? (side === "buy" ? l.pct : l.rate) : l.p; return isNum(x) ? (l.mode === "rel" ? fNum(x, 0, 2) : fNum(x, 2)) : ""; };
+    var valOf = function (l, side) { if (!l) return ""; if (l._valRaw !== undefined) return l._valRaw; var x = l.mode === "rel" ? (side === "buy" ? l.pct : l.rate) : l.p; return isNum(x) ? (l.mode === "rel" ? fNum(x, 0, 2) : fNum(x, 2)) : ""; };
     var bn = benchName(t._bench), rowsB = "", rowsS = "";
     var fm = f.modes || { lb: [], ls: [] }, nB = buys.length, nS = sells.length;
     for (var i = 0; i < nb; i++) { var b = buys[i] || { mode: fm.lb[i - nB] === "precio" ? "precio" : "rel" }, mb = b.mode === "rel" ? "rel" : "precio"; rowsB += '<div class="lvrow buy"><span class="lvk">Compra</span>' + modeSel("th-lb-m-" + i, mb, "Cómo se mide la compra " + (i + 1), "Caída vs " + esc(bn)) + inp("th-lb-p-" + i, valOf(b, "buy"), "Valor de la compra " + (i + 1), mb === "rel" ? "−20 (%)" : unit, "lvp") + inp("th-lb-n-" + i, b.note, "Nota de la compra " + (i + 1), "Nota (opcional)") + "</div>"; }
-    for (var j = 0; j < ns; j++) { var x = sells[j] || { mode: fm.ls[j - nS] === "precio" ? "precio" : "rel" }, ms = x.mode === "rel" ? "rel" : "precio"; rowsS += '<div class="lvrow sell"><select id="th-ls-k-' + j + '" aria-label="Tipo del nivel de venta ' + (j + 1) + '">' + [["venta", "Venta"], ["parcial", "Venta parcial"], ["alerta", "Alerta lejana"]].map(function (o) { return '<option value="' + o[0] + '"' + ((x.kind || "venta") === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select>" + modeSel("th-ls-m-" + j, ms, "Cómo se mide la venta " + (j + 1), "% anual vs " + esc(bn)) + inp("th-ls-p-" + j, valOf(x, "sell"), "Valor de la venta " + (j + 1), ms === "rel" ? "25 (% por año)" : unit, "lvp") + inp("th-ls-n-" + j, x.note, "Nota de la venta " + (j + 1), "Nota (opcional)") + "</div>"; }
+    for (var j = 0; j < ns; j++) { var x = sells[j] || { mode: fm.ls[j - nS] === "precio" ? "precio" : "rel" }, ms = x.mode === "rel" ? "rel" : "precio"; rowsS += '<div class="lvrow sell"><select id="th-ls-k-' + j + '" aria-label="Tipo del nivel de venta ' + (j + 1) + '">' + [["venta", "Venta"], ["parcial", "Venta parcial"], ["alerta", "Alerta lejana"]].map(function (o) { return '<option value="' + o[0] + '"' + ((x.kind || "venta") === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select>" + modeSel("th-ls-m-" + j, ms, "Cómo se mide la venta " + (j + 1), "% anual vs " + esc(bn)) + inp("th-ls-p-" + j, valOf(x, "sell"), "Valor de la venta " + (j + 1), ms === "rel" ? "25 (% por año)" : unit, "lvp") + '<input type="text" id="th-ls-x-' + j + '" class="lvp lvmin" inputmode="decimal" value="' + esc(x._minRaw !== undefined ? x._minRaw : E.ownMin(x) !== null ? fNum(E.ownMin(x) * 100, 0, 2) : "") + '" aria-label="Mínimo contra el mercado de la venta ' + (j + 1) + ' (%)" title="Mínimo contra el mercado (%): vacío = general" placeholder="' + esc(fNum(minRelPct() * 100, 0, 2) + " (general)") + '"' + (ms === "rel" ? "" : " disabled") + ">" + inp("th-ls-n-" + j, x.note, "Nota de la venta " + (j + 1), "Nota (opcional)") + "</div>"; }
     var benchOpts = [["SPY", "S&P 500 (SPY)"]].concat(Object.keys(store.state.px || {}).filter(function (k) { return k !== "SPY"; }).sort().map(function (k) { return [k, k]; }));
     if (!benchOpts.some(function (o) { return o[0] === t._bench; })) benchOpts.push([t._bench, t._bench]);
     var h = '<div class="scrim" data-act="scrim"><div class="drawer wide" role="dialog" aria-modal="true" aria-labelledby="th-title"><header role="none"><h2 id="th-title">' + (f.editing ? "Editar tesis de " + esc(t.assetId) : "Nueva tesis") + '</h2><button type="button" class="icon-btn" data-act="close-form" aria-label="Cerrar">' + ICON.close + "</button></header>" +
@@ -3256,7 +3257,7 @@
       (lvInfo && lvInfo.price ? '<p class="dim" style="margin:0 0 8px;font-size:13.5px">Precio actual: <b>' + lvPrice(lvInfo.price.p, lvInfo.kind) + "</b> (" + fDate(lvInfo.price.date) + ")</p>" : "") +
       (e.levels ? '<p class="err" style="margin:0 0 8px">' + esc(e.levels) + "</p>" : "") +
       '<div class="lvgrid">' + rowsB + rowsS + "</div>" +
-      '<p class="hint" style="margin:6px 0 0">Compra: cuánto tiene que caer más que el ' + esc(bn) + " (−20 = 20% peor que el índice). Venta: cuánto tiene que rendir por año más que el índice, con un mínimo de " + fNum(minRelPct() * 100, 0) + "% en total (se cambia en Ajustes). El punto de partida es el precio de hoy, salvo en los niveles que no cambiaste. Inicio avisa a menos de " + fNum(alertMargin() * 100, 0) + "%. Dejá vacío lo que no uses.</p>" +
+      '<p class="hint" style="margin:6px 0 0">Compra: cuánto tiene que caer más que el ' + esc(bn) + " (−20 = 20% peor que el índice). Venta: cuánto tiene que rendir por año más que el índice; «Mínimo» es la suba total que pide como piso desde el primer día (vacío = el general de " + fNum(minRelPct() * 100, 0, 2) + "%, que se cambia en Ajustes). Cambiar solo el mínimo no reinicia el punto de partida. El punto de partida es el precio de hoy, salvo en los niveles que no cambiaste. Inicio avisa a menos de " + fNum(alertMargin() * 100, 0) + "%. Dejá vacío lo que no uses.</p>" +
       '<h3 class="fsub">Rutina de dos minutos <span class="dim">(opcional)</span></h3>' +
       ta("story", "La historia", t.story, 2) + ta("needs", "Qué tiene que ocurrir", t.needs, 2) + ta("risks", "Qué la invalidaría", t.risks, 2) +
       ta("review", "Condiciones de revisión", (t.review || []).join("\n"), 3, "Una por línea. Hechos observables y con fecha: «margen bruto del Q4 debajo de 70%», «resultados del 28/10».") +
@@ -3280,7 +3281,7 @@
     t.reaffirm = lines("reaffirm"); t.invalidate = lines("invalidate");
     t.review = lines("review"); t.pros = lines("pros"); t.cons = lines("cons");
     t._bench = v("bench") || t._bench || "SPY";
-    var bad = [], buy = [], sell = [], prev = S.form.prev || {}, refNow;
+    var bad = [], badMin = [], buy = [], sell = [], prev = S.form.prev || {}, refNow;
     var getRef = function () {
       if (refNow !== undefined) return refNow;
       var st0 = store.state, aa = st0.assets[t.assetId];
@@ -3290,17 +3291,23 @@
     var readRow = function (side, i) {
       var pre = side === "buy" ? "lb" : "ls", raw = v(pre + "-p-" + i).replace("%", "").trim(); if (!raw) return null;
       var mode = v(pre + "-m-" + i) === "precio" ? "precio" : "rel", n = parseNum(raw), old = (prev[side] || [])[i] || null, note = v(pre + "-n-" + i).trim();
-      if (!isNum(n) || n === 0) { bad.push(raw); return null; }
       var l = { note: note };
       if (side === "sell") l.kind = v("ls-k-" + i) || "venta";
+      // un valor inválido no borra la fila: se conserva lo escrito hasta que se corrija (y el error impide guardar)
+      var keep = function () { l.mode = mode; l._valRaw = raw; var mr = side === "sell" ? v("ls-x-" + i).trim() : ""; if (mr) l._minRaw = mr; return l; };
+      if (!isNum(n) || n === 0) { bad.push(raw); return keep(); }
       if (mode === "rel") {
         l.mode = "rel";
-        if (side === "buy") l.pct = -Math.abs(n); else { if (n <= 0) { bad.push(raw); return null; } l.rate = n; }
+        if (side === "buy") l.pct = -Math.abs(n); else {
+          if (n <= 0) { bad.push(raw); return keep(); } l.rate = n;
+          var mraw = v("ls-x-" + i).replace("%", "").trim();
+          if (mraw) { var mn = parseNum(mraw); if (!(isNum(mn) && mn >= 0 && mn <= 100)) { badMin.push(mraw); l._minRaw = v("ls-x-" + i).trim(); } else l.min = mn; }
+        }
         var same = old && old.mode === "rel" && old.ref && (old.ref.sym || "SPY") === t._bench && (side === "buy" ? old.pct === l.pct : old.rate === l.rate);
         l.ref = same ? old.ref : getRef();
         if (!l.ref) { t._refErr = true; return null; }
       } else {
-        if (!(n > 0)) { bad.push(raw); return null; }
+        if (!(n > 0)) { bad.push(raw); return keep(); }
         l.p = n; if (old && old.mode !== "rel" && old.p === n && old.horizon) l.horizon = old.horizon;
       }
       return l;
@@ -3310,7 +3317,7 @@
     for (var i = 0; $("#th-lb-p-" + i); i++) { var rb = readRow("buy", i); if (rb) buy.push(rb); }
     for (var j = 0; $("#th-ls-p-" + j); j++) { var rs = readRow("sell", j); if (rs) sell.push(rs); }
     t.levels = { buy: buy, sell: sell };
-    t._lvErr = bad.length ? "Revisá el valor «" + bad[0] + "»: tiene que ser un número (un % en los niveles relativos, mayor que cero en la venta)." : t._refErr ? "Falta el precio del activo o del índice para fijar el punto de partida de los niveles relativos." : null;
+    t._lvErr = bad.length ? "Revisá el valor «" + bad[0] + "»: tiene que ser un número (un % en los niveles relativos, mayor que cero en la venta)." : badMin.length ? "Revisá el mínimo «" + badMin[0] + "»: va de 0 a 100 % (vacío = el general)." : t._refErr ? "Falta el precio del activo o del índice para fijar el punto de partida de los niveles relativos." : null;
     ["buffett", "graham", "lynch"].forEach(function (k) { var s = v("s-" + k); t.scores[k] = { s: s ? +s : null, why: v("w-" + k).trim() }; });
     t.valuation.graham.verdict = v("vg").trim(); t.valuation.graham.text = v("vgt").trim(); t.valuation.buffett.verdict = v("vb").trim(); t.valuation.buffett.text = v("vbt").trim();
   }
@@ -3321,6 +3328,7 @@
     if (!t.origin) t.origin = "manual";
     var asset = store.state.assets[t.assetId], cls2 = { lynch: t._lynch || "", block: t._block || "", benchmark: t._bench && t._bench !== "SPY" ? t._bench : "" };
     delete t._lynch; delete t._block; delete t._bench; delete t._lvErr; delete t._refErr; delete t.eje2; delete t.eje2Why;
+    ["buy", "sell"].forEach(function (sd) { ((t.levels || {})[sd] || []).forEach(function (l) { delete l._valRaw; delete l._minRaw; }); });
     var pre = asset && ((asset.lynch || "") !== cls2.lynch || (E.normBlock(asset.block) || "") !== cls2.block || (asset.benchmark || "") !== cls2.benchmark) ? store.saveAsset(Object.assign({}, asset, { id: t.assetId, lynch: cls2.lynch, block: cls2.block, benchmark: cls2.benchmark || undefined })) : Promise.resolve();
     if (!t.price) { var a = store.state.assets[t.assetId], pr = E.priceAt(store.state.prices[t.assetId], t.date); if (pr) t.price = { p: pr.p, ccy: (a && a.priceCurrency) || "ARS", date: pr.date, src: pr.src || "app" }; }
     pre.then(function () { return saveThesisWithStatus(t); }).then(function (id) { closeForm(); S.ui.thesisId = id; S.ui.diarioTab = "tesis"; if (S.view !== "diario") setView("diario"); else render(); toast("Tesis guardada"); }).catch(function (e) { toast(errMsg(e), true); });
@@ -4138,6 +4146,7 @@
     if (S.form && S.form.kind === "thesis" && /^th-l[bs]-m-/.test(t.id)) {
       var inpV = $("#" + t.id.replace("-m-", "-p-")), isBuy = t.id.indexOf("th-lb") === 0, aU = store.state.assets[S.form.t.assetId];
       if (inpV) inpV.placeholder = t.value === "rel" ? (isBuy ? "−20 (%)" : "25 (% por año)") : (aU ? unitTxt(E.thesisLevels(store.state, { assetId: aU.id || S.form.t.assetId }, lvOpts()).kind) : "US$");
+      var inpM = $("#" + t.id.replace("-m-", "-x-")); if (inpM) inpM.disabled = t.value !== "rel";
       return;
     }
     if (S.form && S.form.kind === "thesis" && (t.id === "th-assetId" || t.id === "th-etf" || t.id === "th-bench")) { readThesisForm(); drawThesisForm(); var bk = $("#" + t.id); if (bk) bk.focus(); return; }

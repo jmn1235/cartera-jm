@@ -15,6 +15,7 @@ import datetime as _dt
 _yrs = (_dt.date.fromisoformat(sorted(B["px"]["BRK-B"])[-1]) - _dt.date.fromisoformat(REFD)).days / 365.25
 RATE = 10
 TRIG = brk0 * (spyN / spy0) * max((1 + RATE / 100) ** _yrs, 1.05)   # lo que la app tiene que mostrar como «Hoy salta en»
+TRIG15 = brk0 * (spyN / spy0) * max((1 + RATE / 100) ** _yrs, 1.15)  # con mínimo propio de 15 %
 seed = {
     "settings/main": {"brokers": ["IOL", "Balanz"]},
     "config/backup": {"ultimo": "2099-01-01T00:00:00Z"},
@@ -44,7 +45,7 @@ with sync_playwright() as p:
         pg = ctx.new_page(); errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
         pg.goto(URL + "#inicio"); pg.wait_for_selector(".talert", timeout=30000)
         txt = pg.inner_text(".talert")
-        check("BRKB" in txt and "Pasó tu nivel de venta parcial" in txt and "por año contra el S&P 500" in txt, f"{name}: Inicio avisa que BRKB pasó su venta parcial relativa al mercado")
+        check("BRKB" in txt and "Pasó tu nivel de venta parcial" in txt and "por año · mínimo" in txt and "contra el S&P 500" in txt, f"{name}: Inicio avisa que BRKB pasó su venta parcial relativa al mercado")
         check("NVDA" in txt and "En tu zona de compra" in txt and "tesis en borrador" in txt, f"{name}: Inicio avisa que NVDA está en zona de compra (borrador)")
         check("no una recomendación" in txt, f"{name}: la alerta aclara que no es una recomendación")
         check(pg.locator(".talert .tal").count() == 6 and "Ver todas (" in txt, f"{name}: Inicio muestra 6 alertas como máximo y «Ver todas» ({pg.locator('.talert .tal').count()})")
@@ -63,11 +64,30 @@ with sync_playwright() as p:
         check("Eje 2" not in main and "tratamiento" not in main.lower() and "convicción" not in main.lower(), f"{name}: no aparece el Eje 2")
         check("BRK-B" in main and "Precio actual" in main, f"{name}: los niveles se comparan con el precio de origen (BRK-B)")
         want = ("%.2f" % TRIG).replace(".", ",")
-        check("+10% por año contra el S&P 500" in main and want in main, f"{name}: venta relativa con su meta y «Hoy salta en» US$ {want}")
+        check("+10% por año · mínimo 5% (general) · contra el S&P 500" in main and want in main, f"{name}: venta relativa con su meta, el mínimo general y «Hoy salta en» US$ {want}")
         check("contra el mercado" in main and "Empezar de nuevo desde hoy" in main, f"{name}: muestra el movimiento contra el mercado y el botón para reiniciar")
+        if name == "escritorio":
+            pg.click('[data-act="thesis-edit"]'); pg.wait_for_selector("#th-ls-x-1")
+            check(pg.get_attribute("#th-ls-x-1", "placeholder") == "5 (general)" and not pg.is_disabled("#th-ls-x-1") and pg.is_disabled("#th-ls-x-0"), "el mínimo muestra el general como ayuda y solo se habilita en la venta relativa")
+            pg.fill("#th-ls-x-1", "150"); pg.click("#thesis-form button[type=submit]"); pg.wait_for_timeout(300)
+            check("va de 0 a 100" in pg.inner_text("#thesis-form"), "rechaza un mínimo fuera de 0 a 100")
+            pg.fill("#th-ls-x-1", "15"); pg.click("#thesis-form button[type=submit]"); wait_txt(pg, "Tesis guardada")
+            lv = pg.evaluate("window.__db['theses/tesis-brkb-1'].levels.sell[1]") or {}
+            check(lv.get("min") == 15 and lv.get("rate") == RATE, f"guarda el mínimo propio del nivel ({lv})")
+            check((lv.get("ref") or {}).get("date") == REFD and abs((lv.get("ref") or {}).get("p", 0) - brk0) < 1e-6, f"cambiar solo el mínimo no reinicia el punto de partida ({lv.get('ref')})")
+            pg.wait_for_selector(".lvtable"); main = pg.inner_text("main")
+            want15 = ("%.2f" % TRIG15).replace(".", ",")
+            check("+10% por año · mínimo 15% · contra el S&P 500" in main and want15 in main, f"el detalle lee «mínimo 15%» y «Hoy salta en» US$ {want15}")
+            pg.click('[data-act="thesis-edit"]'); pg.wait_for_selector("#th-ls-x-1")
+            check(pg.input_value("#th-ls-x-1") == "15", "al volver a editar, el mínimo se conserva")
+            pg.click("#thesis-form button[type=submit]"); wait_txt(pg, "Tesis guardada")
+            check(pg.evaluate("window.__db['theses/tesis-brkb-1'].levels.sell[1].min") == 15, "guardar sin cambios conserva el mínimo")
+            pg.wait_for_selector(".lvtable")
         pg.screenshot(path=str(SHOTS / f"detalle-{name}.png"), full_page=True)
         ov = pg.evaluate("document.documentElement.scrollWidth - window.innerWidth"); check(ov <= 1, f"{name}: detalle sin desborde ({ov}px)")
-        pg.click('[data-act="thesis-back"]'); pg.wait_for_selector(".sglist")
+        pg.click('[data-act="thesis-back"]'); pg.wait_for_timeout(200)
+        if not pg.query_selector(".sglist"): pg.click('[data-act="diario-tab"][data-v="seguimiento"]')
+        pg.wait_for_selector(".sglist")
         sg = pg.inner_text(".sglist")
         check("BRKB" in sg and "NVDA" in sg and pg.locator(".sgbar .mk").count() >= 2, f"{name}: «Seguimiento de activos» muestra una barra por activo")
         check("contra el mercado" in sg, f"{name}: cada fila muestra el movimiento contra el mercado")
@@ -149,6 +169,14 @@ with sync_playwright() as p:
             lg = pg.inner_text(".legend")
             check("Compra (tesis)" in lg and "Venta parcial (tesis)" in lg and pg.locator('.tc-svg path[stroke-dasharray="6 5"]').count() >= 3, f"el gráfico de la ficha dibuja los niveles en línea punteada ({lg[:160]})")
             pg.screenshot(path=str(SHOTS / "ficha-escritorio.png"), full_page=False)
+            # restaurar desde respaldo una tesis con mínimo propio
+            rf = SHOTS / "restaurar_min.json"
+            rf.write_text(json.dumps({"app": "Cartera JM", "schema": 2, "kind": "firestore", "exportedAt": "2026-12-23T12:00:00Z", "collections": {"theses": {"tesis-nvda-min": {"assetId": "NVDA", "status": "vigente", "etf": False, "date": REFD, "summary": "Prueba de restaurar.", "scores": {"buffett": {"s": 4}, "graham": {"s": 3}, "lynch": {"s": 3}}, "synthesis": "x", "levels": {"buy": [], "sell": [{"mode": "rel", "rate": 20, "kind": "venta", "min": 12}]}}}}}))
+            pg.evaluate("location.hash='ajustes'"); pg.wait_for_selector("#restore-file")
+            pg.set_input_files("#restore-file", str(rf)); pg.wait_for_selector('[data-act="restore-go"]'); pg.click('[data-act="restore-go"]'); pg.wait_for_timeout(1500)
+            check(pg.evaluate("(window.__db['theses/tesis-nvda-min'] || {}).levels.sell[0].min") == 12, "restaurar desde respaldo acepta el mínimo de los niveles")
+            pg.evaluate("location.hash='activo-NVDA'"); wait_txt(pg, "Precio actual")
+            check("mínimo 12%" in pg.inner_text("main"), "la ficha muestra el mínimo restaurado")
         else:
             pg.click('[data-act="thesis-back"]'); pg.wait_for_selector('[data-act="diario-tab"][data-v="tesis"]'); pg.click('[data-act="diario-tab"][data-v="tesis"]'); pg.wait_for_selector(".tlist")
             pg.screenshot(path=str(SHOTS / "lista-celular.png"), full_page=True)

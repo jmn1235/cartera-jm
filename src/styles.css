@@ -645,6 +645,8 @@ td.num small{display:block;font-size:11.5px}
 .tal-d{font-size:13.5px;flex:1 1 260px}
 .lvgrid{display:grid;gap:6px}
 .lvrow{display:grid;grid-template-columns:120px 190px 130px 1fr;gap:6px;align-items:center}
+.lvrow.sell{grid-template-columns:120px 190px 130px 110px 1fr}
+.lvrow .lvmin:disabled{opacity:.45}
 .lvrow .lvk{font-size:13.5px;font-weight:600;padding-left:4px}
 .lvrow input,.lvrow select{width:100%;min-width:0}
 .lvchips{display:flex;flex-wrap:wrap;gap:6px}
@@ -653,7 +655,8 @@ td.num small{display:block;font-size:11.5px}
 .lvchip.ok{border-color:var(--up);font-weight:600}
 .lvtable td,.lvtable th{white-space:nowrap}
 .lvtable td.l.dim{white-space:normal;min-width:140px}
-@media (max-width:640px){.lvrow{grid-template-columns:1fr 1fr}.lvrow .lvk{grid-column:1/-1}}
+.lvtable td.lvgoal{white-space:normal;min-width:180px;max-width:320px}
+@media (max-width:640px){.lvrow,.lvrow.sell{grid-template-columns:1fr 1fr}.lvrow .lvk{grid-column:1/-1}}
 .more-sheet .badge{margin-left:auto;font:600 11.5px var(--f-body);background:var(--dn);color:#fff;border-radius:9px;padding:1px 7px}
 
 /* Etapa 17.1: seguimiento de activos */

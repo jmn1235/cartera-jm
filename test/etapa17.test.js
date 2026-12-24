@@ -163,3 +163,36 @@ test("Punto de partida: la fecha manda y los precios se releen de las series (un
   const path = E.levelPath(relState(), "BRKB", { mode: "rel", pct: -20 }, "buy", "2026-01-01", "2027-03-01", { thesisDate: "2026-09-01" });
   close(path[path.length - 1].p, 360, 1e-9);
 });
+
+test("Mínimo propio por nivel de venta: reemplaza al general (mayor o menor); sin él manda el general", () => {
+  const st = relState();
+  const lv = (extra) => ({ assetId: "BRKB", levels: { sell: [Object.assign({ mode: "rel", rate: 15, kind: "venta", ref: REF }, extra)] } });
+  // 6 meses (181 días) con S&P −10 %: el ritmo de 15 % anual da 1,15^0,4955 ≈ 1,0717
+  const yrs = 181 / 365.25, pace = Math.pow(1.15, yrs);
+  // propio 15 % > general 5 %: manda el propio desde el primer día
+  let r = E.thesisLevels(st, lv({ min: 15 }), { today: "2027-03-01", minRel: 0.05 }).levels[0];
+  close(r.p, 500 * 0.9 * 1.15, 1e-9); assert.equal(r.min, 0.15); assert.equal(r.minOwn, true);
+  // propio 2 % < general 15 %: también reemplaza (manda el ritmo, que es mayor que 2 %)
+  r = E.thesisLevels(st, lv({ min: 2 }), { today: "2027-03-01", minRel: 0.15 }).levels[0];
+  close(r.p, 500 * 0.9 * pace, 1e-9); assert.equal(r.min, 0.02);
+  // propio 0 %: válido (no es "vacío")
+  assert.equal(E.thesisLevels(st, lv({ min: 0 }), { today: "2027-03-01", minRel: 0.15 }).levels[0].min, 0);
+  // sin mínimo, vacío o fuera de rango: usa el general
+  for (const extra of [{}, { min: "" }, { min: null }, { min: 150 }, { min: -3 }]) {
+    r = E.thesisLevels(st, lv(extra), { today: "2027-03-01", minRel: 0.05 }).levels[0];
+    close(r.p, 500 * 0.9 * pace, 1e-9); assert.equal(r.min, 0.05); assert.equal(r.minOwn, false);
+  }
+  // mínimo como texto con número: se acepta
+  assert.equal(E.thesisLevels(st, lv({ min: "15" }), { today: "2027-03-01" }).levels[0].min, 0.15);
+  // la compra no tiene mínimo
+  assert.equal(E.thesisLevels(st, { assetId: "BRKB", levels: { buy: [{ mode: "rel", pct: -20, ref: REF, min: 30 }] } }, { today: "2027-03-01" }).levels[0].min, undefined);
+  // la línea del gráfico usa el mismo disparo
+  const path = E.levelPath(relState(), "BRKB", { mode: "rel", rate: 15, ref: REF, min: 15 }, "sell", "2026-01-01", "2027-03-01", { minRel: 0.05 });
+  close(path[0].p, 500 * 1.15, 1e-9); close(path[path.length - 1].p, 500 * 0.9 * 1.15, 1e-9);
+  // y las alertas también
+  const st2 = relState(); st2.origin.BRKB.series["2027-03-01"] = { p: 500 };
+  const al = E.thesisAlerts(st2, { t: Object.assign({ status: "vigente" }, lv({ min: 15 })) }, { today: "2027-03-01", minRel: 0.05 });
+  assert.equal(al.length, 1); assert.equal(al[0].state, "cerca"); close(al[0].gap, (517.5 - 500) / 500, 1e-9);   // disparo 517,5
+  const al2 = E.thesisAlerts(st2, { t: Object.assign({ status: "vigente" }, lv({})) }, { today: "2027-03-01", minRel: 0.05 });
+  assert.equal(al2[0].state, "superado");                       // con el general (5 %) el disparo es 482,3
+});

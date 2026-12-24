@@ -1118,12 +1118,18 @@
     return saved && saved.p > 0 && saved.m > 0 ? saved : null;
   }
   // Precio que dispara un nivel relativo en la fecha d (con el índice de esa fecha). null si falta algún dato.
+  // Mínimo propio de una venta relativa (en %, 0 a 100); null si no tiene y manda el general.
+  function ownMin(l) {
+    var v = l && l.min; if (v === undefined || v === null || v === "") return null;
+    var n = num(v); return isNum(n) && n >= 0 && n <= 100 ? n / 100 : null;
+  }
   function relTrigger(l, side, mD, d, minRel) {
     var ref = l.ref; if (!ref || !(ref.p > 0) || !(ref.m > 0) || !(mD > 0)) return null;
     var mk = mD / ref.m;
     if (side === "buy") return ref.p * mk * (1 + num(l.pct) / 100);
     var yrs = Math.max(0, daysBetween(ref.date, d) / 365.25);
-    return ref.p * mk * Math.max(Math.pow(1 + num(l.rate) / 100, yrs), 1 + minRel);
+    var om = ownMin(l), mn = om !== null ? om : minRel;
+    return ref.p * mk * Math.max(Math.pow(1 + num(l.rate) / 100, yrs), 1 + mn);
   }
   function thesisLevels(state, t, opts) {
     opts = opts || {};
@@ -1141,6 +1147,7 @@
         if (mode === "rel") {
           var v = side === "buy" ? num(l.pct) : num(l.rate); if (!isNum(v) || (side === "buy" ? v >= 0 : v <= 0)) return;
           r.pct = side === "buy" ? v : null; r.rate = side === "sell" ? v : null;
+          if (side === "sell") { var om = ownMin(l); r.minOwn = om !== null; r.min = r.minOwn ? om : minRel; }
           var rf = resolveRef(state, t.assetId, l, t.date, vs); r.ref = rf; r.sym = (rf && rf.sym) || sym;
           if (!firstRef && rf) firstRef = rf;
           var mL = last ? (r.sym === sym ? mNow : priceAt(benchSer(state, r.sym), last.date)) : null;
@@ -1499,7 +1506,7 @@
     addDays: addDays, addMonths: addMonths, REF_KEYS: REF_KEYS, REF_LABEL: REF_LABEL, REF_SHORT: REF_SHORT, refDates: refDates,
     priceNear: priceNear, priceInMep: priceInMep, variation: variation, variations: variations, opFlowUSD: opFlowUSD,
     EM_BLOCK: EM_BLOCK, EM_SUB_AR: EM_SUB_AR, EM_SUB_GL: EM_SUB_GL, emSubOf: emSubOf, normBlock: normBlock,
-    valueAt: valueAt, periodReturn: periodReturn, qualityCheck: qualityCheck, qualityAll: qualityAll, findDuplicate: findDuplicate, priceChangeSince: priceChangeSince, spikeDates: spikeDates, ratioFactorAt: ratioFactorAt, cleanSeries: cleanSeries, viewSeries: viewSeries, variationView: variationView, viewChangeSince: viewChangeSince, opViewPrice: opViewPrice, thesisLevels: thesisLevels, levelRef: levelRef, resolveRef: resolveRef, levelPath: levelPath, activeTheses: activeTheses, thesisAlerts: thesisAlerts, holdingDays: holdingDays, simpleAnnual: simpleAnnual, periodFlows: periodFlows, IPS_CEILINGS: IPS_CEILINGS, IPS_SOURCE: IPS_SOURCE, ipsBlockOf: ipsBlockOf, ipsCheck: ipsCheck, simulateMoves: simulateMoves, annualReport: annualReport, ceilingLabel: ceilingLabel, bondFlows: bondFlows, residualFactor: residualFactor, maturity: maturity, bondYield: bondYield, expectedPayments: expectedPayments, missingCollections: missingCollections, seriesReturn: seriesReturn, benchReturns: benchReturns, IPS_BENCH: IPS_BENCH, evolution: evolution, evolutionDaily: evolutionDaily, periodSummary: periodSummary, evolutionStats: evolutionStats, historyPlan: historyPlan, weekFriday: weekFriday, SCHED_TZ: SCHED_TZ, DOW_NAMES: DOW_NAMES, parseHHMM: parseHHMM, schedValid: schedValid, schedCron: schedCron, schedOccurrences: schedOccurrences, schedNext: schedNext, schedPrev: schedPrev, schedLabel: schedLabel, schedMissed: schedMissed
+    valueAt: valueAt, periodReturn: periodReturn, qualityCheck: qualityCheck, qualityAll: qualityAll, findDuplicate: findDuplicate, priceChangeSince: priceChangeSince, spikeDates: spikeDates, ratioFactorAt: ratioFactorAt, cleanSeries: cleanSeries, viewSeries: viewSeries, variationView: variationView, viewChangeSince: viewChangeSince, opViewPrice: opViewPrice, thesisLevels: thesisLevels, levelRef: levelRef, resolveRef: resolveRef, ownMin: ownMin, levelPath: levelPath, activeTheses: activeTheses, thesisAlerts: thesisAlerts, holdingDays: holdingDays, simpleAnnual: simpleAnnual, periodFlows: periodFlows, IPS_CEILINGS: IPS_CEILINGS, IPS_SOURCE: IPS_SOURCE, ipsBlockOf: ipsBlockOf, ipsCheck: ipsCheck, simulateMoves: simulateMoves, annualReport: annualReport, ceilingLabel: ceilingLabel, bondFlows: bondFlows, residualFactor: residualFactor, maturity: maturity, bondYield: bondYield, expectedPayments: expectedPayments, missingCollections: missingCollections, seriesReturn: seriesReturn, benchReturns: benchReturns, IPS_BENCH: IPS_BENCH, evolution: evolution, evolutionDaily: evolutionDaily, periodSummary: periodSummary, evolutionStats: evolutionStats, historyPlan: historyPlan, weekFriday: weekFriday, SCHED_TZ: SCHED_TZ, DOW_NAMES: DOW_NAMES, parseHHMM: parseHHMM, schedValid: schedValid, schedCron: schedCron, schedOccurrences: schedOccurrences, schedNext: schedNext, schedPrev: schedPrev, schedLabel: schedLabel, schedMissed: schedMissed
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Engine = api;
