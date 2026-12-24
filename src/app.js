@@ -1,4 +1,6 @@
-/* Interfaz de Cartera JM (Etapa 1). Usa Engine (cálculo) y Store (datos). */
+/* Interfaz de Weitblick (antes Cartera JM). Usa Engine (cálculo) y Store (datos). */
+// Logo de Weitblick: la W que sube hacia la estrella (mismo dibujo que web/icon.svg).
+var LOGO_SVG = '<svg viewBox="0 0 64 64"><defs><linearGradient id="wbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#12405a"/><stop offset="1" stop-color="#0c2737"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="url(#wbg)"/><path d="M10 22 L20 44 L32 28 L44 44 L54 16" fill="none" stroke="#6fd0ee" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="54" cy="16" r="4.5" fill="#f4b860"/></svg>';
 (function () {
   "use strict";
 
@@ -166,10 +168,10 @@
     var nav = NAV.map(function (n) { return '<button type="button" data-nav="' + n[0] + '">' + ICON[n[0]] + "<span>" + n[1] + '</span><span class="badge" data-badge="' + n[0] + '" hidden></span></button>'; }).join("");
     var tabs = TABS.map(function (n) { return n[0] === "mas" ? '<button type="button" data-act="more" id="tab-mas">' + ICON.mas + "<span>Más</span></button>" : '<button type="button" data-nav="' + n[0] + '">' + ICON[n[0]] + "<span>" + n[1] + "</span></button>"; }).join("");
     document.getElementById("root").innerHTML =
-      '<header class="topbar"><div class="brand"><span class="mark">JM</span><b>Cartera JM</b></div>' +
+      '<header class="topbar"><div class="brand"><span class="mark" aria-hidden="true">' + LOGO_SVG + '</span><b>Weitblick</b></div>' +
       '<div style="display:flex;align-items:center;gap:6px"><div class="tot" id="top-tot"></div><button type="button" class="icon-btn" id="top-upd" data-act="update-prices" aria-label="Actualizar precios" style="color:var(--side-ink2)">' + ICON.refresh + '</button><button type="button" class="icon-btn" data-nav="ajustes" aria-label="Ajustes" style="color:var(--side-ink2)">' + ICON.ajustes + "</button></div></header>" +
       '<div class="app"><aside class="side" aria-label="Navegación">' +
-      '<div class="brand"><span class="mark">JM</span><div><b>Cartera JM</b><small>Medida en dólar MEP</small></div></div>' +
+      '<div class="brand"><span class="mark" aria-hidden="true">' + LOGO_SVG + '</span><b>Weitblick</b></div>' +
       '<nav class="nav">' + nav + "</nav>" +
       '<div class="side-sum" id="side-sum"></div>' + '<div class="side-upd" id="side-upd"></div>' +
       '<div class="side-foot"><button type="button" data-nav="guia">Guía de uso</button><button type="button" data-nav="ajustes">Ajustes y respaldo</button><span id="side-fx"></span></div>' +
@@ -2653,7 +2655,7 @@
       totales: { total_usd: r2(tt.totalUSD), invertido_usd: r2(tt.valueUSD), efectivo_usd: r2(tt.cashUSD), no_realizado_usd: r2(tt.unrealizedUSD), no_realizado_pct: isNum(tt.unrealizedPct) ? r2(tt.unrealizedPct * 100, 1) : null, realizado_usd: r2(tt.realizedUSD), rentas_usd: r2(tt.incomeUSD), sin_precio: tt.missingPrice },
       posiciones: pos, cerradas: closed, efectivo: c.cash.rows.map(function (r) { return { broker: r.broker, moneda: r.currency, monto: r.amount }; }), errores_de_carga: c.errors.length };
   }
-  var CHAT_RULES = "Sos el asistente de Cartera JM, la app de seguimiento de la cartera de Julio, inversor retail argentino (estilo value semi-activo, horizonte 10 años, riesgo medio-alto). Respondé en español rioplatense, claro y breve.\n" +
+  var CHAT_RULES = "Sos el asistente de Weitblick, la app de seguimiento de la cartera de Julio, inversor retail argentino (estilo value semi-activo, horizonte 10 años, riesgo medio-alto). Respondé en español rioplatense, claro y breve.\n" +
     "Reglas:\n1. Los números salen SOLO de los datos de la app (la foto de abajo y las herramientas). No inventes ni estimes cifras; si un dato no está, decilo.\n" +
     "2. Todo está medido en dólar MEP salvo que se indique otra moneda. Citá fechas de los datos cuando importen (por ejemplo, la fecha del último precio).\n" +
     "3. Nada binario: no digas \"comprá\" ni \"vendé\". Podés describir hechos, riesgos, concentración y qué mirar; la decisión es del inversor. No sos asesor licenciado.\n" +
@@ -3634,7 +3636,7 @@
     if (!window.XLSX || !S.caps.downloads) return toast("La descarga no está disponible en esta vista.", true);
     var r2x = function (v, d) { return isNum(v) ? Math.round(v * Math.pow(10, d == null ? 2 : d)) / Math.pow(10, d == null ? 2 : d) : ""; };
     var wb = XLSX.utils.book_new(), add = function (name, rows) { XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), name); };
-    add("Resumen", [["Cartera JM · datos para impuestos " + y], ["Generado", today()], ["Dólar comprador BNA al cierre (cargado por el usuario)", bna ? bna.bna : "no cargado"], ["MEP de referencia al cierre", R.mep31 ? R.mep31.mep : ""], [],
+    add("Resumen", [["Weitblick · datos para impuestos " + y], ["Generado", today()], ["Dólar comprador BNA al cierre (cargado por el usuario)", bna ? bna.bna : "no cargado"], ["MEP de referencia al cierre", R.mep31 ? R.mep31.mep : ""], [],
       ["Tenencias al 31/12 (US$ MEP)", r2x(R.totals.holdingsUSD)], ["Rentas netas (US$)", r2x(R.totals.incomeUSD)], ["Rentas netas (ARS)", r2x(R.totals.incomeARS)], ["Resultado de ventas (US$)", r2x(R.totals.salesResultUSD)], ["Resultado de ventas en pesos históricos (ARS)", r2x(R.totals.salesResultARS)], ["Gastos y comisiones (US$)", r2x(R.totals.feesUSD)], [], ["No es una liquidación de impuestos. Verificá los criterios vigentes con tu contador."]]);
     add("Tenencias 31-12", [["Activo", "Tipo", "Broker", "Cantidad", "Precio", "Fecha del precio", "Moneda", "Valor en moneda", "Valor ARS", "Valor US$ MEP"]].concat(R.holdings.map(function (x) { var ars = isNum(x.valueARS) ? x.valueARS : (bna && isNum(x.valueNative) ? x.valueNative * bna.bna : ""); return [x.assetId, TYPE_LABEL[x.type] || x.type, x.broker, x.qty, r2x(x.price, 4), x.priceDate || "", CCY_LABEL[x.currency] || x.currency, r2x(x.valueNative), r2x(ars), r2x(x.valueUSD)]; })));
     add("Rentas", [["Fecha", "Activo", "Tipo", "Broker", "Moneda", "Bruto", "Retenido", "Neto", "MEP", "Neto ARS", "Neto US$"]].concat(R.income.map(function (x) { return [x.date, x.assetId, x.type === "dividend" ? "Dividendo" : "Renta", x.broker, CCY_LABEL[x.currency] || x.currency, r2x(x.gross), r2x(x.withheld), r2x(x.net), r2x(x.fxMep), r2x(x.netARS), r2x(x.netUSD)]; })));

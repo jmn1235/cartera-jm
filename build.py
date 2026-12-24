@@ -23,7 +23,7 @@ for f in web.iterdir():
 mock = (R / "test" / "mockclaude.js").read_text()
 vend = lambda f: (R / "vendor" / f).read_text()
 test = ("<!doctype html><html lang=es><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1,viewport-fit=cover'>"
-        "<title>Cartera JM</title><style>" + css + "</style>"
+        "<title>Weitblick</title><style>" + css + "</style>"
         "<script>" + mock + "</script>"
         "<script>window.CARTERA_CONFIG={root:'',dataRepo:'',analystSchedule:'8:30 y 18:30 de los días hábiles',analystTask:'Cartera JM · Analista'};"
         "window.__platformMock={firestore:window.__mockDb,root:'',bundle:window.__bundle||null,user:{uid:'u1',email:'jm@example.com'},driveToken:window.__driveToken||null,driveAuthError:window.__driveAuthError||null,ghPoll:window.__ghPoll||null,bundleAfter:window.__bundleAfter||null};"

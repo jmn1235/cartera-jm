@@ -464,7 +464,7 @@
     g.innerHTML = html; g.hidden = !html;
   }
   function loginScreen(msg) {
-    gate('<div class="ag-box"><div class="ag-logo" aria-hidden="true"><svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12V8H6a2 2 0 0 1 0-4h12v4"/><path d="M4 6v12a2 2 0 0 0 2 2h14v-4"/><path d="M18 12a2 2 0 0 0 0 4h4v-4z"/></svg></div><h1>Cartera JM</h1><p>Entrá con tu cuenta de Google para ver tu cartera.</p>' +
+    gate('<div class="ag-box"><div class="ag-logo" aria-hidden="true">' + (window.LOGO_SVG || "") + '</div><h1>Weitblick</h1><p>Entrá con tu cuenta de Google para ver tu cartera.</p>' +
       (msg ? '<p class="ag-err" role="alert">' + msg + "</p>" : "") + '<button type="button" class="btn" id="ag-login">Entrar con Google</button></div>');
     document.getElementById("ag-login").onclick = function () {
       var prov = new window.firebase.auth.GoogleAuthProvider();
@@ -537,7 +537,7 @@
       resolveReady();
       return;
     }
-    if (!window.firebase || !CFG.firebase || !CFG.firebase.apiKey) { gate('<div class="ag-box"><h1>Cartera JM</h1><p class="ag-err">Falta la configuración de Firebase (config.js).</p></div>'); return; }
+    if (!window.firebase || !CFG.firebase || !CFG.firebase.apiKey) { gate('<div class="ag-box"><h1>Weitblick</h1><p class="ag-err">Falta la configuración de Firebase (config.js).</p></div>'); return; }
     window.firebase.initializeApp(CFG.firebase);
     var fs = window.firebase.firestore();
     try { fs.settings({ ignoreUndefinedProperties: true, merge: true }); } catch (e) { /* */ }
